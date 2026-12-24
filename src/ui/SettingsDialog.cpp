@@ -3,18 +3,117 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFileDialog>
+#include <QFocusEvent>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QScrollArea>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace rgba {
+
+KeyCaptureButton::KeyCaptureButton(InputAction action, const QString& raKey, QWidget* parent)
+    : QPushButton(parent), m_action(action), m_raKey(raKey) {
+    setMinimumWidth(145);
+    setFocusPolicy(Qt::StrongFocus);
+    connect(this, &QPushButton::clicked, this, [this]() {
+        if (!m_capturing) {
+            startCapture();
+        }
+    });
+    refreshLabel();
+}
+
+void KeyCaptureButton::setRetroArchKey(const QString& raKey) {
+    m_raKey = raKey;
+    refreshLabel();
+}
+
+void KeyCaptureButton::setConflictHighlight(bool hasConflict) {
+    m_conflict = hasConflict;
+    refreshLabel();
+}
+
+void KeyCaptureButton::startCapture() {
+    m_capturing = true;
+    setText(QStringLiteral("Pressione uma tecla..."));
+    setStyleSheet(QStringLiteral("font-weight: bold; border: 1px solid #61afef;"));
+    setFocus(Qt::MouseFocusReason);
+}
+
+void KeyCaptureButton::stopCapture() {
+    if (!m_capturing) {
+        return;
+    }
+    m_capturing = false;
+    refreshLabel();
+}
+
+void KeyCaptureButton::refreshLabel() {
+    setText(InputConfig::displayNameForRetroArchKey(m_raKey));
+    if (m_conflict) {
+        setStyleSheet(QStringLiteral("border: 1px solid #e06c75; color: #e06c75; font-weight: bold;"));
+    } else {
+        setStyleSheet(QString());
+    }
+}
+
+bool KeyCaptureButton::event(QEvent* ev) {
+    if (m_capturing && ev->type() == QEvent::KeyPress) {
+        auto* keyEvent = static_cast<QKeyEvent*>(ev);
+        const int key = keyEvent->key();
+
+        if (key == Qt::Key_Escape) {
+            stopCapture();
+            return true;
+        }
+        if (key == Qt::Key_Delete) {
+            m_raKey = QStringLiteral("nul");
+            stopCapture();
+            emit keyChanged(m_action, m_raKey);
+            return true;
+        }
+
+        const QString raName = InputConfig::qtKeyToRetroArchName(key);
+        if (raName.isEmpty()) {
+            return true;
+        }
+        if (InputConfig::isReservedHostKey(raName)) {
+            stopCapture();
+            emit reservedKeyAttempted(raName);
+            return true;
+        }
+
+        m_raKey = raName;
+        stopCapture();
+        emit keyChanged(m_action, m_raKey);
+        return true;
+    }
+
+    // Impede que Tab mova o foco para outro widget durante a captura
+    if (m_capturing && ev->type() == QEvent::ShortcutOverride) {
+        ev->accept();
+        return true;
+    }
+
+    return QPushButton::event(ev);
+}
+
+void KeyCaptureButton::focusOutEvent(QFocusEvent* ev) {
+    stopCapture();
+    QPushButton::focusOutEvent(ev);
+}
 
 namespace {
 
@@ -50,7 +149,7 @@ SettingsDialog::SettingsDialog(const AppSettings& initialSettings,
       m_settings(initialSettings),
       m_auth(new RetroAchievementsAuth(this)) {
     setWindowTitle(QStringLiteral("Configurações — rGBA"));
-    resize(740, 470);
+    resize(780, 520);
 
     connect(m_auth, &RetroAchievementsAuth::loginFinished,
             this, &SettingsDialog::onLoginFinished);
@@ -62,11 +161,15 @@ SettingsDialog::SettingsDialog(const AppSettings& initialSettings,
     m_sidebar = new QListWidget(this);
     m_sidebar->setFixedWidth(185);
     m_sidebar->addItem(QStringLiteral("RetroAchievements"));
+    m_sidebar->addItem(QStringLiteral("Controles"));
+    m_sidebar->addItem(QStringLiteral("Velocidade"));
     m_sidebar->addItem(QStringLiteral("Diretórios e BIOS"));
     m_sidebar->addItem(QStringLiteral("Áudio e Vídeo"));
 
     m_pages = new QStackedWidget(this);
     m_pages->addWidget(createRetroAchievementsPage());
+    m_pages->addWidget(createControlsPage());
+    m_pages->addWidget(createSpeedPage());
     m_pages->addWidget(createPathsAndBiosPage());
     m_pages->addWidget(createAudioVideoPage());
 
@@ -87,6 +190,8 @@ SettingsDialog::SettingsDialog(const AppSettings& initialSettings,
     m_sidebar->setCurrentRow(safeTab);
 
     updateAuthStatusUi();
+    updateControlConflicts();
+    updateSpeedUiState();
     refreshBiosStatus();
     updateSavesInputState();
 }
@@ -140,6 +245,161 @@ QWidget* SettingsDialog::createRetroAchievementsPage() {
         QStringLiteral("As alterações de conta entram em vigor ao abrir ou reabrir uma ROM. "
                        "Apenas o usuário e o token de sessão ficam salvos localmente (permissão 0600)."));
     layout->addWidget(noteLabel);
+    layout->addStretch(1);
+
+    return page;
+}
+
+QWidget* SettingsDialog::createControlsPage() {
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+
+    auto* kbGroup = new QGroupBox(QStringLiteral("Mapeamento do teclado (clique para alterar · Esc cancela · Del limpa)"), page);
+    auto* grid = new QGridLayout(kbGroup);
+    grid->setHorizontalSpacing(14);
+    grid->setVerticalSpacing(6);
+
+    const QList<InputAction> actions = InputConfig::allActions();
+    const int half = (actions.size() + 1) / 2;
+
+    for (int i = 0; i < actions.size(); ++i) {
+        const InputAction action = actions[i];
+        const int colGroup = (i < half) ? 0 : 1;
+        const int row = (i < half) ? i : (i - half);
+
+        auto* lbl = new QLabel(InputConfig::actionLabel(action) + QLatin1Char(':'), kbGroup);
+        auto* btn = new KeyCaptureButton(action, m_settings.input.keyFor(action), kbGroup);
+        m_keyButtons.insert(action, btn);
+
+        connect(btn, &KeyCaptureButton::keyChanged, this,
+                [this](InputAction act, const QString& raKey) {
+                    m_settings.input.setKey(act, raKey);
+                    updateControlConflicts();
+                });
+        connect(btn, &KeyCaptureButton::reservedKeyAttempted, this,
+                [this](const QString& raKey) {
+                    m_controlsWarningLabel->setStyleSheet(QStringLiteral("color: #e06c75;"));
+                    m_controlsWarningLabel->setText(
+                        QStringLiteral("A tecla %1 é reservada para atalhos da janela do rGBA.")
+                            .arg(InputConfig::displayNameForRetroArchKey(raKey)));
+                });
+
+        grid->addWidget(lbl, row, colGroup * 2);
+        grid->addWidget(btn, row, colGroup * 2 + 1);
+    }
+
+    auto* kbFooter = new QHBoxLayout();
+    auto* restoreBtn = new QPushButton(QStringLiteral("Restaurar padrões"), kbGroup);
+    connect(restoreBtn, &QPushButton::clicked, this, &SettingsDialog::restoreDefaultControls);
+    kbFooter->addWidget(restoreBtn);
+    kbFooter->addStretch(1);
+    grid->addLayout(kbFooter, half, 0, 1, 4);
+
+    layout->addWidget(kbGroup);
+
+    m_controlsWarningLabel = makeResponsiveLabel(page);
+    layout->addWidget(m_controlsWarningLabel);
+
+    auto* padGroup = new QGroupBox(QStringLiteral("Controle físico (gamepad)"), page);
+    auto* padForm = makeResponsiveForm(padGroup);
+
+    m_gamepadEnabledCheck = new QCheckBox(
+        QStringLiteral("Habilitar controle físico com detecção automática (Xbox, DualSense, 8BitDo, etc.)"),
+        padGroup);
+    m_gamepadEnabledCheck->setChecked(m_settings.input.gamepadEnabled);
+
+    m_gamepadIndexSpin = new QSpinBox(padGroup);
+    m_gamepadIndexSpin->setRange(0, 7);
+    m_gamepadIndexSpin->setValue(m_settings.input.gamepadIndex);
+    m_gamepadIndexSpin->setEnabled(m_settings.input.gamepadEnabled);
+    connect(m_gamepadEnabledCheck, &QCheckBox::toggled, m_gamepadIndexSpin, &QWidget::setEnabled);
+
+    padForm->addRow(QString(), m_gamepadEnabledCheck);
+    padForm->addRow(QStringLiteral("Índice do controle (Jogador 1):"), m_gamepadIndexSpin);
+    layout->addWidget(padGroup);
+
+    layout->addStretch(1);
+    return page;
+}
+
+QWidget* SettingsDialog::createSpeedPage() {
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+
+    auto* baseGroup = new QGroupBox(QStringLiteral("Velocidade normal (FPS alvo)"), page);
+    auto* baseLayout = new QVBoxLayout(baseGroup);
+
+    m_nativeSpeedRadio = new QRadioButton(
+        QStringLiteral("Velocidade original do GBA (1× ≈ 59,73 FPS)"), baseGroup);
+    m_customSpeedRadio = new QRadioButton(
+        QStringLiteral("FPS alvo personalizado (separado do avanço rápido)"), baseGroup);
+    m_nativeSpeedRadio->setChecked(!m_settings.useCustomBaseFps);
+    m_customSpeedRadio->setChecked(m_settings.useCustomBaseFps);
+
+    connect(m_nativeSpeedRadio, &QRadioButton::toggled, this, &SettingsDialog::updateSpeedUiState);
+    connect(m_customSpeedRadio, &QRadioButton::toggled, this, &SettingsDialog::updateSpeedUiState);
+
+    baseLayout->addWidget(m_nativeSpeedRadio);
+    baseLayout->addWidget(m_customSpeedRadio);
+
+    auto* fpsRow = new QHBoxLayout();
+    fpsRow->setContentsMargins(24, 4, 0, 4);
+    m_targetBaseFpsSpin = new QSpinBox(baseGroup);
+    m_targetBaseFpsSpin->setRange(61, 600);
+    m_targetBaseFpsSpin->setSuffix(QStringLiteral(" FPS"));
+    m_targetBaseFpsSpin->setValue(qMax(61, m_settings.targetBaseFps));
+    connect(m_targetBaseFpsSpin, &QSpinBox::valueChanged, this, &SettingsDialog::updateSpeedUiState);
+
+    m_targetBasePercentLabel = new QLabel(baseGroup);
+    fpsRow->addWidget(new QLabel(QStringLiteral("Alvo:"), baseGroup));
+    fpsRow->addWidget(m_targetBaseFpsSpin);
+    fpsRow->addWidget(m_targetBasePercentLabel);
+    fpsRow->addStretch(1);
+    baseLayout->addLayout(fpsRow);
+
+    auto* presetsRow = new QHBoxLayout();
+    presetsRow->setContentsMargins(24, 0, 0, 4);
+    presetsRow->addWidget(new QLabel(QStringLiteral("Atalhos:"), baseGroup));
+    const QList<int> presets = {90, 120, 180, 240};
+    for (int fps : presets) {
+        auto* pBtn = new QPushButton(QStringLiteral("%1 FPS").arg(fps), baseGroup);
+        pBtn->setMaximumWidth(78);
+        connect(pBtn, &QPushButton::clicked, this, [this, fps]() {
+            m_customSpeedRadio->setChecked(true);
+            m_targetBaseFpsSpin->setValue(fps);
+        });
+        presetsRow->addWidget(pBtn);
+    }
+    presetsRow->addStretch(1);
+    baseLayout->addLayout(presetsRow);
+
+    layout->addWidget(baseGroup);
+
+    auto* ffGroup = new QGroupBox(QStringLiteral("Avanço rápido (Espaço / Tab)"), page);
+    auto* ffForm = makeResponsiveForm(ffGroup);
+
+    m_ffUnlimitedCheck = new QCheckBox(
+        QStringLiteral("Velocidade ilimitada (máximo suportado pela CPU)"), ffGroup);
+    m_ffUnlimitedCheck->setChecked(m_settings.fastForwardLimitFps == 0);
+    connect(m_ffUnlimitedCheck, &QCheckBox::toggled, this, &SettingsDialog::updateSpeedUiState);
+
+    m_ffLimitFpsSpin = new QSpinBox(ffGroup);
+    m_ffLimitFpsSpin->setRange(60, 2000);
+    m_ffLimitFpsSpin->setSuffix(QStringLiteral(" FPS"));
+    m_ffLimitFpsSpin->setValue(m_settings.fastForwardLimitFps > 0 ? m_settings.fastForwardLimitFps : 300);
+
+    ffForm->addRow(QString(), m_ffUnlimitedCheck);
+    ffForm->addRow(QStringLiteral("Limite do avanço rápido:"), m_ffLimitFpsSpin);
+
+    m_showFpsCounterCheck = new QCheckBox(
+        QStringLiteral("Exibir contador de FPS de emulação na tela do jogo"), ffGroup);
+    m_showFpsCounterCheck->setChecked(m_settings.showFpsCounter);
+    ffForm->addRow(QString(), m_showFpsCounterCheck);
+
+    layout->addWidget(ffGroup);
+
+    m_speedNoteLabel = makeResponsiveLabel(page);
+    layout->addWidget(m_speedNoteLabel);
     layout->addStretch(1);
 
     return page;
@@ -334,6 +594,13 @@ void SettingsDialog::onLoginFinished(const LoginResult& result) {
 }
 
 void SettingsDialog::onSaveClicked() {
+    // Bloqueia salvamento se houver teclas duplicadas em Controles
+    if (!m_settings.input.findConflicts().isEmpty()) {
+        m_sidebar->setCurrentRow(TabControls);
+        updateControlConflicts();
+        return;
+    }
+
     const QString typedUser = m_usernameEdit->text().trimmed();
     const QString typedPass = m_passwordEdit->text();
 
@@ -368,6 +635,14 @@ void SettingsDialog::applyUiToSettings() {
     m_settings.enableCheevos = m_enableCheevosCheck->isChecked();
     m_settings.hardcoreMode = m_hardcoreCheck->isChecked();
 
+    m_settings.input.gamepadEnabled = m_gamepadEnabledCheck->isChecked();
+    m_settings.input.gamepadIndex = m_gamepadIndexSpin->value();
+
+    m_settings.useCustomBaseFps = m_customSpeedRadio->isChecked();
+    m_settings.targetBaseFps = m_targetBaseFpsSpin->value();
+    m_settings.fastForwardLimitFps = m_ffUnlimitedCheck->isChecked() ? 0 : m_ffLimitFpsSpin->value();
+    m_settings.showFpsCounter = m_showFpsCounterCheck->isChecked();
+
     m_settings.romDir = m_romDirEdit->text().trimmed();
     m_settings.biosDir = m_biosDirEdit->text().trimmed();
     m_settings.useIsolatedPocSaves = m_isolatedSavesCheck->isChecked();
@@ -378,6 +653,71 @@ void SettingsDialog::applyUiToSettings() {
     m_settings.videoDriver = m_videoDriverCombo->currentText();
     m_settings.defaultScale = m_defaultScaleCombo->currentData().toInt();
     m_settings.muteAudioOnStart = m_muteOnStartCheck->isChecked();
+}
+
+void SettingsDialog::updateControlConflicts() {
+    const auto conflicts = m_settings.input.findConflicts();
+
+    for (auto it = m_keyButtons.cbegin(); it != m_keyButtons.cend(); ++it) {
+        const QString key = m_settings.input.keyFor(it.key()).toLower();
+        it.value()->setConflictHighlight(conflicts.contains(key));
+    }
+
+    if (conflicts.isEmpty()) {
+        m_controlsWarningLabel->setStyleSheet(QString());
+        m_controlsWarningLabel->setText(
+            QStringLiteral("Nenhum conflito de teclas detectado. Alterações valem ao reabrir a ROM."));
+        return;
+    }
+
+    QStringList parts;
+    for (auto it = conflicts.cbegin(); it != conflicts.cend(); ++it) {
+        QStringList names;
+        for (InputAction act : it.value()) {
+            names.append(InputConfig::actionLabel(act));
+        }
+        parts.append(QStringLiteral("%1 (%2)")
+                         .arg(InputConfig::displayNameForRetroArchKey(it.key()),
+                              names.join(QStringLiteral(" / "))));
+    }
+    m_controlsWarningLabel->setStyleSheet(QStringLiteral("color: #e06c75; font-weight: bold;"));
+    m_controlsWarningLabel->setText(
+        QStringLiteral("Conflito de teclas: %1. Resolva antes de salvar.").arg(parts.join(QStringLiteral("; "))));
+}
+
+void SettingsDialog::restoreDefaultControls() {
+    m_settings.input = InputConfig::defaults();
+    for (auto it = m_keyButtons.cbegin(); it != m_keyButtons.cend(); ++it) {
+        it.value()->setRetroArchKey(m_settings.input.keyFor(it.key()));
+    }
+    m_gamepadEnabledCheck->setChecked(m_settings.input.gamepadEnabled);
+    m_gamepadIndexSpin->setValue(m_settings.input.gamepadIndex);
+    updateControlConflicts();
+}
+
+void SettingsDialog::updateSpeedUiState() {
+    const bool custom = m_customSpeedRadio->isChecked();
+    m_targetBaseFpsSpin->setEnabled(custom);
+    m_ffLimitFpsSpin->setEnabled(!m_ffUnlimitedCheck->isChecked());
+
+    const int fps = m_targetBaseFpsSpin->value();
+    const int percent = qRound((static_cast<double>(fps) / 59.7275) * 100.0);
+    m_targetBasePercentLabel->setText(QStringLiteral("(~%1% do GBA)").arg(percent));
+
+    if (custom) {
+#if defined(Q_OS_LINUX)
+        m_speedNoteLabel->setText(
+            QStringLiteral("No Linux, o FPS alvo personalizado usa o limitador GLX/EGL embutido no rGBA "
+                           "(selecionando glcore se Vulkan estiver ativo) e mantém Espaço/Tab livres para "
+                           "avanço rápido ilimitado. Alterações valem ao abrir/reabrir a ROM."));
+#else
+        m_speedNoteLabel->setText(
+            QStringLiteral("No Windows, o limitador de velocidade base personalizado será ativado na etapa W3."));
+#endif
+    } else {
+        m_speedNoteLabel->setText(
+            QStringLiteral("Usa o relógio nativo exato do GBA (~59,73 FPS) com Espaço/Tab para avanço rápido."));
+    }
 }
 
 void SettingsDialog::updateAuthStatusUi() {

@@ -12,6 +12,7 @@ namespace rgba {
 enum class HostShortcut {
     ToggleFullscreen,
     TogglePause,
+    ResetGame,
     OpenRom,
     ToggleRetroArchMenu,
 };

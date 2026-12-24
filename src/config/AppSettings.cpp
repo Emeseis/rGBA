@@ -126,8 +126,21 @@ AppSettings AppSettings::load(const QString& configDir) {
         }
         settings.defaultScale = qBound(0, obj.value(QStringLiteral("defaultScale")).toInt(0), 5);
         settings.muteAudioOnStart = obj.value(QStringLiteral("muteAudioOnStart")).toBool(true);
+        settings.showFpsCounter = obj.value(QStringLiteral("showFpsCounter")).toBool(true);
         settings.enableCheevos = obj.value(QStringLiteral("enableCheevos")).toBool(true);
         settings.hardcoreMode = obj.value(QStringLiteral("hardcoreMode")).toBool(true);
+
+        const QJsonObject speedObj = obj.value(QStringLiteral("speed")).toObject();
+        if (!speedObj.isEmpty()) {
+            settings.useCustomBaseFps = speedObj.value(QStringLiteral("useCustomBaseFps")).toBool(false);
+            settings.targetBaseFps = qBound(60, speedObj.value(QStringLiteral("targetBaseFps")).toInt(120), 600);
+            settings.fastForwardLimitFps = qBound(0, speedObj.value(QStringLiteral("fastForwardLimitFps")).toInt(0), 2000);
+        }
+
+        const QJsonObject inputObj = obj.value(QStringLiteral("input")).toObject();
+        if (!inputObj.isEmpty()) {
+            settings.input = InputConfig::fromJson(inputObj);
+        }
 
         const QJsonObject pathsObj = obj.value(QStringLiteral("localPaths")).toObject();
         auto loadIfValidOrKeep = [](const QJsonObject& parent, const QString& key, QString& target) {
@@ -171,13 +184,21 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     pathsObj.insert(QStringLiteral("savesDir"), savesDir);
     pathsObj.insert(QStringLiteral("useIsolatedPocSaves"), useIsolatedPocSaves);
 
+    QJsonObject speedObj;
+    speedObj.insert(QStringLiteral("useCustomBaseFps"), useCustomBaseFps);
+    speedObj.insert(QStringLiteral("targetBaseFps"), targetBaseFps);
+    speedObj.insert(QStringLiteral("fastForwardLimitFps"), fastForwardLimitFps);
+
     QJsonObject obj;
     obj.insert(QStringLiteral("version"), schemaVersion);
     obj.insert(QStringLiteral("videoDriver"), videoDriver);
     obj.insert(QStringLiteral("defaultScale"), defaultScale);
     obj.insert(QStringLiteral("muteAudioOnStart"), muteAudioOnStart);
+    obj.insert(QStringLiteral("showFpsCounter"), showFpsCounter);
     obj.insert(QStringLiteral("enableCheevos"), enableCheevos);
     obj.insert(QStringLiteral("hardcoreMode"), hardcoreMode);
+    obj.insert(QStringLiteral("speed"), speedObj);
+    obj.insert(QStringLiteral("input"), input.toJson());
     obj.insert(QStringLiteral("localPaths"), pathsObj);
 
     if (!writeJsonFile(dir.filePath(QStringLiteral("settings.json")), obj, false, errorReason)) {

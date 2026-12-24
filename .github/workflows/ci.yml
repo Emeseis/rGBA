@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir -p dist/rGBA-linux-x64
           cp build/linux-release/rGBA dist/rGBA-linux-x64/
+          cp build/linux-release/librgba_fps_limiter.so dist/rGBA-linux-x64/
           cp README.md dist/rGBA-linux-x64/
           tar -czf rGBA-linux-x64.tar.gz -C dist rGBA-linux-x64
           sha256sum rGBA-linux-x64.tar.gz > rGBA-linux-x64.tar.gz.sha256

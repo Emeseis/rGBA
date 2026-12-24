@@ -1,5 +1,7 @@
 #pragma once
 
+#include "input/InputConfig.hpp"
+
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
@@ -13,13 +15,38 @@ struct RetroArchSessionConfig {
     QString sessionDir;
     QString biosDir;
     QString savesDir;
+    QString joypadAutoconfigDir;
     QString videoDriver = QStringLiteral("glcore");
     quint16 udpPort = 55355;
     bool muteAudio = true;
+    bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;
     QString cheevosUsername;
     QString cheevosToken;
+
+    // Velocidade
+    bool useCustomBaseFps = false;
+    int targetBaseFps = 120;
+    int fastForwardLimitFps = 0; // 0 = ilimitado
+
+    // Controles
+    InputConfig input = InputConfig::defaults();
+
+    bool shouldUseExternalFpsLimiter() const {
+        return useCustomBaseFps && targetBaseFps > 60;
+    }
+
+    QString effectiveVideoDriver() const {
+        const QString drv = videoDriver.isEmpty() ? QStringLiteral("glcore") : videoDriver;
+#if defined(Q_OS_LINUX)
+        // O limitador GLX/EGL atua sobre gl/glcore; evita falha silenciosa com vulkan
+        if (shouldUseExternalFpsLimiter() && drv == QStringLiteral("vulkan")) {
+            return QStringLiteral("glcore");
+        }
+#endif
+        return drv;
+    }
 };
 
 class ConfigBuilder {

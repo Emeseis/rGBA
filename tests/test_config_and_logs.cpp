@@ -149,6 +149,50 @@ private slots:
         QVERIFY(!afterClear.hasCheevosCredentials());
     }
 
+    void testInputConfigConflictsAndCustomSpeedConfig() {
+        InputConfig input = InputConfig::defaults();
+        QVERIFY(input.findConflicts().isEmpty());
+        QCOMPARE(InputConfig::qtKeyToRetroArchName(Qt::Key_Tab), QStringLiteral("tab"));
+        QCOMPARE(InputConfig::qtKeyToRetroArchName(Qt::Key_Space), QStringLiteral("space"));
+        QCOMPARE(InputConfig::qtKeyToRetroArchName(Qt::Key_Backspace), QStringLiteral("backspace"));
+        QVERIFY(InputConfig::isReservedHostKey(QStringLiteral("f11")));
+
+        // Cria conflito proposital entre Botao A e Botao B
+        input.setKey(InputAction::ButtonB, QStringLiteral("z"));
+        const auto conflicts = input.findConflicts();
+        QCOMPARE(conflicts.size(), 1);
+        QVERIFY(conflicts.contains(QStringLiteral("z")));
+
+        // Restaura sem conflito e testa roundtrip JSON
+        input.setKey(InputAction::ButtonB, QStringLiteral("k"));
+        input.gamepadIndex = 2;
+        const InputConfig restored = InputConfig::fromJson(input.toJson());
+        QCOMPARE(restored.keyFor(InputAction::ButtonB), QStringLiteral("k"));
+        QCOMPARE(restored.gamepadIndex, 2);
+
+        // Testa ConfigBuilder com FPS alvo personalizado (152 FPS) + avanco rapido ilimitado
+        RetroArchSessionConfig cfg;
+        cfg.videoDriver = QStringLiteral("vulkan");
+        cfg.useCustomBaseFps = true;
+        cfg.targetBaseFps = 152;
+        cfg.fastForwardLimitFps = 0;
+        cfg.showFpsCounter = true;
+        cfg.input = restored;
+
+        const QString rendered = ConfigBuilder::renderSessionConfig(cfg);
+        QVERIFY(rendered.contains(QStringLiteral("video_vsync = \"false\"")));
+        QVERIFY(rendered.contains(QStringLiteral("vrr_runloop_enable = \"false\"")));
+        QVERIFY(rendered.contains(QStringLiteral("audio_sync = \"false\"")));
+        QVERIFY(rendered.contains(QStringLiteral("fastforward_ratio = \"0.000000\"")));
+        QVERIFY(rendered.contains(QStringLiteral("fastforward_frameskip = \"true\"")));
+        QVERIFY(rendered.contains(QStringLiteral("fps_show = \"true\"")));
+        QVERIFY(rendered.contains(QStringLiteral("input_player1_b = \"k\"")));
+        QVERIFY(rendered.contains(QStringLiteral("input_player1_joypad_index = \"2\"")));
+#if defined(Q_OS_LINUX)
+        QVERIFY(rendered.contains(QStringLiteral("video_driver = \"glcore\"")));
+#endif
+    }
+
     void testUdpLoopbackCommandDelivery() {
         QUdpSocket server;
         QVERIFY(server.bind(QHostAddress::LocalHost, 0));

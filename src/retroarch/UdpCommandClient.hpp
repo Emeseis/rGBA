@@ -27,6 +27,7 @@ public:
     bool muteToggle(QString* errorReason = nullptr);
     bool menuToggle(QString* errorReason = nullptr);
     bool fastForwardToggle(QString* errorReason = nullptr);
+    bool fpsToggle(QString* errorReason = nullptr);
 
 private:
     QUdpSocket m_socket;

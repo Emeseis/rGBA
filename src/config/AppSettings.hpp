@@ -1,5 +1,7 @@
 #pragma once
 
+#include "input/InputConfig.hpp"
+
 #include <QString>
 
 namespace rgba {
@@ -11,8 +13,21 @@ struct AppSettings {
     QString videoDriver;
     int defaultScale = 0; // 0 = automatico (5x se couber, senao 3x), 1..5 = fixo
     bool muteAudioOnStart = true;
+    bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;
+
+    // Velocidade:
+    // useCustomBaseFps == false -> velocidade base nativa 1x (~59.73 FPS)
+    // useCustomBaseFps == true  -> velocidade base no FPS alvo personalizado (ex.: 90, 120, 152 FPS)
+    //                              mantendo Espaco/Tab livres para avanco rapido ilimitado!
+    bool useCustomBaseFps = false;
+    int targetBaseFps = 120;
+    // Limite do avanco rapido: 0 = ilimitado, >0 = FPS maximo durante avanco rapido
+    int fastForwardLimitFps = 0;
+
+    // Controles de teclado e controle fisico
+    InputConfig input = InputConfig::defaults();
 
     // Caminhos locais (nao transferidos automaticamente entre SOs diferentes)
     QString retroArchBinary;

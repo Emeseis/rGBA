@@ -7,11 +7,13 @@
 #include "session/SessionState.hpp"
 
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QString>
 #include <QTimer>
 #include <memory>
+#include <optional>
 
 class QWidget;
 
@@ -56,13 +58,16 @@ public:
     QStringList recentSanitizedLogs() const { return m_logParser.recentSanitizedLogs(); }
 
     bool startSession(const RetroArchSessionConfig& config, QWidget* hostParent);
+    void restartSession(const RetroArchSessionConfig& config, QWidget* hostParent);
     void stopSession();
 
     bool togglePause();
     bool resetGame();
     bool toggleMute();
     bool toggleFastForward();
+    bool toggleFpsCounter();
     bool toggleRetroArchMenu();
+    bool updateLiveTargetFps(int fps);
     void focusGame();
 
 signals:
@@ -85,6 +90,7 @@ private slots:
 private:
     void setState(SessionState next);
     void failSession(const QString& message);
+    bool writeLiveTargetFpsFile(int fps);
 
     WindowHost* m_windowHost = nullptr;
     std::unique_ptr<ISessionProcess> m_process;
@@ -93,8 +99,11 @@ private:
     RetroArchSessionConfig m_activeConfig;
     SessionState m_state = SessionState::Idle;
     QString m_lastError;
+    QString m_liveTargetFpsPath;
     QTimer m_stopTimer;
     bool m_stopRequested = false;
+    std::optional<RetroArchSessionConfig> m_pendingRestartConfig;
+    QPointer<QWidget> m_pendingRestartParent;
 };
 
 } // namespace rgba

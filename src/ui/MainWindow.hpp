@@ -78,6 +78,7 @@ private slots:
 private:
     void setupUi();
     void setupMenus();
+    RetroArchSessionConfig buildSessionConfig(const QString& romPath) const;
     void updateActionStates();
     void updateWindowTitle();
     void updateCheevosStatusBar();
@@ -99,6 +100,7 @@ private:
     QAction* m_actionReset = nullptr;
     QAction* m_actionFastForward = nullptr;
     QAction* m_actionMute = nullptr;
+    QAction* m_actionShowFps = nullptr;
     QAction* m_actionFullscreen = nullptr;
     QAction* m_actionRetroArchMenu = nullptr;
     QActionGroup* m_videoDriverGroup = nullptr;

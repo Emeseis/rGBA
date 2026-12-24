@@ -206,13 +206,20 @@ void MainWindow::setupMenus() {
 
     m_actionPause = emuMenu->addAction(QStringLiteral("&Pausar / Continuar"), this, &MainWindow::togglePause);
     m_actionPause->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_P));
+    m_actionPause->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(m_actionPause);
 
     m_actionReset = emuMenu->addAction(QStringLiteral("&Reiniciar"), this, &MainWindow::resetGame);
     m_actionReset->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
+    m_actionReset->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(m_actionReset);
 
     emuMenu->addSeparator();
     m_actionFastForward = emuMenu->addAction(
         QStringLiteral("Alternar &avanço rápido"), this, &MainWindow::toggleFastForward);
+    emuMenu->addAction(
+        QStringLiteral("Configurar &velocidade..."), this,
+        [this]() { openSettingsDialog(SettingsDialog::TabSpeed); });
 
     // Audio/Video
     QMenu* avMenu = menuBar()->addMenu(QStringLiteral("Áudio/&Vídeo"));
@@ -251,6 +258,17 @@ void MainWindow::setupMenus() {
     m_actionMute = avMenu->addAction(QStringLiteral("&Mudo"), this, &MainWindow::toggleMute);
     m_actionMute->setCheckable(true);
     m_actionMute->setChecked(m_settings.muteAudioOnStart);
+
+    m_actionShowFps = avMenu->addAction(
+        QStringLiteral("Mostrar contador de &FPS no jogo"), this, [this](bool checked) {
+            m_settings.showFpsCounter = checked;
+            m_settings.save();
+            if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
+                m_session->toggleFpsCounter();
+            }
+        });
+    m_actionShowFps->setCheckable(true);
+    m_actionShowFps->setChecked(m_settings.showFpsCounter);
 
     avMenu->addSeparator();
     QMenu* driverMenu = avMenu->addMenu(QStringLiteral("Driver de vídeo (próxima sessão)"));
@@ -305,18 +323,31 @@ void MainWindow::setupMenus() {
     helpMenu->addAction(QStringLiteral("&Sobre o rGBA"), this, &MainWindow::showAboutDialog);
 }
 
-void MainWindow::openRomDialog() {
-    if (m_session->state() != SessionState::Idle && m_session->state() != SessionState::Error) {
-        const auto reply = QMessageBox::question(
-            this,
-            QStringLiteral("Trocar jogo"),
-            QStringLiteral("Há uma partida aberta. Deseja encerrar a sessão atual e abrir outra ROM?"));
-        if (reply != QMessageBox::Yes) {
-            return;
-        }
-        m_session->stopSession();
-    }
+RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) const {
+    RetroArchSessionConfig cfg;
+    cfg.retroArchBinary = m_settings.retroArchBinary;
+    cfg.corePath = m_settings.mgbaCorePath;
+    cfg.romPath = romPath;
+    cfg.sessionDir = AppPaths::isolatedRetroArchDir();
+    cfg.biosDir = m_settings.biosDir;
+    cfg.savesDir = m_settings.effectiveSavesDir();
+    cfg.joypadAutoconfigDir = AppPaths::findJoypadAutoconfigDir();
+    cfg.videoDriver = m_settings.videoDriver;
+    cfg.udpPort = UdpCommandClient::pickAvailablePort();
+    cfg.muteAudio = m_actionMute->isChecked();
+    cfg.showFpsCounter = m_settings.showFpsCounter;
+    cfg.enableCheevos = m_settings.enableCheevos;
+    cfg.hardcoreMode = m_settings.hardcoreMode;
+    cfg.cheevosUsername = m_settings.cheevosUsername;
+    cfg.cheevosToken = m_settings.cheevosToken;
+    cfg.useCustomBaseFps = m_settings.useCustomBaseFps;
+    cfg.targetBaseFps = m_settings.targetBaseFps;
+    cfg.fastForwardLimitFps = m_settings.fastForwardLimitFps;
+    cfg.input = m_settings.input;
+    return cfg;
+}
 
+void MainWindow::openRomDialog() {
     const QString romPath = QFileDialog::getOpenFileName(
         this,
         QStringLiteral("Abrir ROM de Game Boy Advance"),
@@ -327,25 +358,24 @@ void MainWindow::openRomDialog() {
         return;
     }
 
+    if (m_session->state() != SessionState::Idle && m_session->state() != SessionState::Error) {
+        const auto reply = QMessageBox::question(
+            this,
+            QStringLiteral("Trocar jogo"),
+            QStringLiteral("Há uma partida aberta. Deseja encerrar a sessão atual e abrir outra ROM?"));
+        if (reply != QMessageBox::Yes) {
+            return;
+        }
+        m_lastRomDir = QFileInfo(romPath).absolutePath();
+        m_detectedGameTitle.clear();
+        m_session->restartSession(buildSessionConfig(romPath), m_gameHost);
+        return;
+    }
+
     m_lastRomDir = QFileInfo(romPath).absolutePath();
     m_detectedGameTitle.clear();
 
-    RetroArchSessionConfig cfg;
-    cfg.retroArchBinary = m_settings.retroArchBinary;
-    cfg.corePath = m_settings.mgbaCorePath;
-    cfg.romPath = romPath;
-    cfg.sessionDir = AppPaths::isolatedRetroArchDir();
-    cfg.biosDir = m_settings.biosDir;
-    cfg.savesDir = m_settings.effectiveSavesDir();
-    cfg.videoDriver = m_settings.videoDriver;
-    cfg.udpPort = UdpCommandClient::pickAvailablePort();
-    cfg.muteAudio = m_actionMute->isChecked();
-    cfg.enableCheevos = m_settings.enableCheevos;
-    cfg.hardcoreMode = m_settings.hardcoreMode;
-    cfg.cheevosUsername = m_settings.cheevosUsername;
-    cfg.cheevosToken = m_settings.cheevosToken;
-
-    m_session->startSession(cfg, m_gameHost);
+    m_session->startSession(buildSessionConfig(romPath), m_gameHost);
 }
 
 void MainWindow::closeCurrentGame() {
@@ -357,6 +387,9 @@ void MainWindow::togglePause() {
 }
 
 void MainWindow::resetGame() {
+    if (m_session->state() != SessionState::Running && m_session->state() != SessionState::Paused) {
+        return;
+    }
     const auto reply = QMessageBox::question(
         this,
         QStringLiteral("Reiniciar jogo"),
@@ -364,6 +397,7 @@ void MainWindow::resetGame() {
     if (reply == QMessageBox::Yes) {
         m_session->resetGame();
     }
+    m_session->focusGame();
 }
 
 void MainWindow::toggleMute() {
@@ -409,6 +443,8 @@ void MainWindow::applyScaleMultiplier(int scale) {
 }
 
 void MainWindow::openSettingsDialog(int initialTab) {
+    const AppSettings previous = m_settings;
+
     SettingsDialog dialog(m_settings, initialTab, this);
     if (dialog.exec() != QDialog::Accepted) {
         m_session->focusGame();
@@ -433,8 +469,50 @@ void MainWindow::openSettingsDialog(int initialTab) {
         }
     }
 
-    if (m_session->state() == SessionState::Idle || m_session->state() == SessionState::Error) {
+    const bool gameActive = (m_session->state() == SessionState::Running
+                             || m_session->state() == SessionState::Paused);
+    if (!gameActive) {
         m_actionMute->setChecked(m_settings.muteAudioOnStart);
+    }
+    m_actionShowFps->setChecked(m_settings.showFpsCounter);
+
+    if (gameActive) {
+        // 1) Aplica ao vivo sem reiniciar: contador de FPS e alteracao do FPS alvo quando ja em modo personalizado
+        if (m_settings.showFpsCounter != previous.showFpsCounter) {
+            m_session->toggleFpsCounter();
+        }
+        if (previous.useCustomBaseFps && m_settings.useCustomBaseFps
+            && m_settings.targetBaseFps != previous.targetBaseFps) {
+            m_session->updateLiveTargetFps(m_settings.targetBaseFps);
+        }
+
+        // 2) Detecta mudancas que o RetroArch so le na inicializacao
+        const bool inputsChanged = (m_settings.input.bindings != previous.input.bindings)
+                                   || (m_settings.input.gamepadEnabled != previous.input.gamepadEnabled)
+                                   || (m_settings.input.gamepadIndex != previous.input.gamepadIndex);
+        const bool speedModeChanged = (m_settings.useCustomBaseFps != previous.useCustomBaseFps)
+                                      || (m_settings.fastForwardLimitFps != previous.fastForwardLimitFps);
+        const bool engineOrAccountChanged = (m_settings.videoDriver != previous.videoDriver)
+                                            || (m_settings.biosDir != previous.biosDir)
+                                            || (m_settings.effectiveSavesDir() != previous.effectiveSavesDir())
+                                            || (m_settings.enableCheevos != previous.enableCheevos)
+                                            || (m_settings.hardcoreMode != previous.hardcoreMode)
+                                            || (m_settings.cheevosUsername != previous.cheevosUsername)
+                                            || (m_settings.cheevosToken != previous.cheevosToken);
+
+        if (inputsChanged || speedModeChanged || engineOrAccountChanged) {
+            const auto reply = QMessageBox::question(
+                this,
+                QStringLiteral("Reabrir sessão para aplicar configurações"),
+                QStringLiteral("Algumas alterações (como controles, modo de velocidade ou vídeo) "
+                               "só entram em vigor ao reiniciar o RetroArch.\n\n"
+                               "Deseja reabrir o jogo atual agora? (Salve no jogo antes se necessário.)"));
+            if (reply == QMessageBox::Yes) {
+                const QString currentRom = m_session->currentRomPath();
+                m_session->restartSession(buildSessionConfig(currentRom), m_gameHost);
+                return;
+            }
+        }
     }
 
     m_session->focusGame();
@@ -457,7 +535,20 @@ void MainWindow::showDiagnosticsDialog() {
     summary += QStringLiteral("Núcleo mGBA: %1\n")
                    .arg(m_settings.mgbaCorePath.isEmpty() ? QStringLiteral("(não encontrado)")
                                                           : m_settings.mgbaCorePath);
-    summary += QStringLiteral("Driver de vídeo: %1\n").arg(m_settings.videoDriver);
+    summary += QStringLiteral("Driver de vídeo (config / efetivo): %1 / %2\n")
+                   .arg(m_settings.videoDriver, m_session->activeConfig().effectiveVideoDriver());
+    summary += QStringLiteral("Velocidade base: %1\n")
+                   .arg(m_settings.useCustomBaseFps
+                            ? QStringLiteral("%1 FPS (~%2%)")
+                                  .arg(m_settings.targetBaseFps)
+                                  .arg(qRound((static_cast<double>(m_settings.targetBaseFps) / 59.7275) * 100.0))
+                            : QStringLiteral("1× nativo (~59,73 FPS)"));
+    summary += QStringLiteral("Limitador FPS embutido: %1\n")
+                   .arg(AppPaths::findFpsLimiterLibrary().isEmpty() ? QStringLiteral("(não encontrado)")
+                                                                    : AppPaths::findFpsLimiterLibrary());
+    summary += QStringLiteral("Autoconfig de controles: %1\n")
+                   .arg(AppPaths::findJoypadAutoconfigDir().isEmpty() ? QStringLiteral("(não encontrado)")
+                                                                      : AppPaths::findJoypadAutoconfigDir());
     summary += QStringLiteral("Porta UDP local (127.0.0.1): %1\n").arg(m_session->activeConfig().udpPort);
     summary += QStringLiteral("Pasta de saves efetiva: %1\n").arg(m_settings.effectiveSavesDir());
     summary += QStringLiteral("Conta RetroAchievements: %1\n")
@@ -565,6 +656,9 @@ void MainWindow::onHostShortcutTriggered(HostShortcut shortcut) {
         break;
     case HostShortcut::TogglePause:
         togglePause();
+        break;
+    case HostShortcut::ResetGame:
+        resetGame();
         break;
     case HostShortcut::OpenRom:
         openRomDialog();

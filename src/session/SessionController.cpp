@@ -2,7 +2,10 @@
 
 #include "config/AppPaths.hpp"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QWidget>
 
 namespace rgba {
 
@@ -148,6 +151,12 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     setState(SessionState::Starting);
     emit cheevosStateChanged(CheevosState::Unknown);
 
+    const QDir sessionDir(m_activeConfig.sessionDir);
+    m_liveTargetFpsPath = sessionDir.filePath(QStringLiteral("live_target_fps.txt"));
+    writeLiveTargetFpsFile(m_activeConfig.shouldUseExternalFpsLimiter()
+                               ? m_activeConfig.targetBaseFps
+                               : 0);
+
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 #if defined(Q_OS_LINUX)
     // Remove WAYLAND_DISPLAY para forcar o RetroArch (OpenGL/Vulkan/SDL2) a criar janela X11/XWayland.
@@ -156,6 +165,19 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     env.insert(QStringLiteral("XDG_SESSION_TYPE"), QStringLiteral("x11"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
+
+    // Carrega o limitador GLX/EGL somente quando o usuario escolheu FPS alvo personalizado (>60)
+    if (m_activeConfig.shouldUseExternalFpsLimiter()) {
+        const QString limiterLib = AppPaths::findFpsLimiterLibrary();
+        if (!limiterLib.isEmpty()) {
+            const QString existingPreload = env.value(QStringLiteral("LD_PRELOAD"));
+            env.insert(QStringLiteral("LD_PRELOAD"),
+                       existingPreload.isEmpty() ? limiterLib
+                                                 : (limiterLib + QLatin1Char(':') + existingPreload));
+            env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"), m_liveTargetFpsPath);
+            env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
+        }
+    }
 #endif
 
     const QStringList args = ConfigBuilder::buildLaunchArguments(m_activeConfig, generatedConfigPath);
@@ -173,6 +195,16 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
 
     m_windowHost->attachToProcess(pid, hostParent);
     return true;
+}
+
+void SessionController::restartSession(const RetroArchSessionConfig& config, QWidget* hostParent) {
+    if (m_state == SessionState::Idle || m_state == SessionState::Error) {
+        startSession(config, hostParent);
+        return;
+    }
+    m_pendingRestartConfig = config;
+    m_pendingRestartParent = hostParent;
+    stopSession();
 }
 
 void SessionController::stopSession() {
@@ -231,6 +263,38 @@ bool SessionController::toggleFastForward() {
         return false;
     }
     return m_udpClient.fastForwardToggle();
+}
+
+bool SessionController::toggleFpsCounter() {
+    if (m_state != SessionState::Running && m_state != SessionState::Paused) {
+        return false;
+    }
+    return m_udpClient.fpsToggle();
+}
+
+bool SessionController::updateLiveTargetFps(int fps) {
+    if (m_state != SessionState::Running && m_state != SessionState::Paused) {
+        return false;
+    }
+    if (!m_activeConfig.shouldUseExternalFpsLimiter()) {
+        return false;
+    }
+    m_activeConfig.targetBaseFps = fps;
+    return writeLiveTargetFpsFile(fps);
+}
+
+bool SessionController::writeLiveTargetFpsFile(int fps) {
+    if (m_liveTargetFpsPath.isEmpty()) {
+        return false;
+    }
+    QFile file(m_liveTargetFpsPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        return false;
+    }
+    const QByteArray payload = QByteArray::number(fps) + '\n';
+    const bool ok = (file.write(payload) == payload.size());
+    file.close();
+    return ok;
 }
 
 bool SessionController::toggleRetroArchMenu() {
@@ -305,6 +369,13 @@ void SessionController::onProcessFinished(int exitCode, QProcess::ExitStatus exi
     if (m_stopRequested) {
         m_stopRequested = false;
         setState(SessionState::Idle);
+        if (m_pendingRestartConfig.has_value()) {
+            const RetroArchSessionConfig nextCfg = *m_pendingRestartConfig;
+            QWidget* nextParent = m_pendingRestartParent;
+            m_pendingRestartConfig.reset();
+            m_pendingRestartParent = nullptr;
+            startSession(nextCfg, nextParent);
+        }
         return;
     }
 

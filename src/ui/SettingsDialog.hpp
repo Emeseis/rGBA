@@ -4,6 +4,8 @@
 #include "retroarch/RetroAchievementsAuth.hpp"
 
 #include <QDialog>
+#include <QMap>
+#include <QPushButton>
 #include <QString>
 
 class QCheckBox;
@@ -12,10 +14,41 @@ class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
-class QPushButton;
+class QRadioButton;
+class QSpinBox;
 class QStackedWidget;
 
 namespace rgba {
+
+class KeyCaptureButton final : public QPushButton {
+    Q_OBJECT
+
+public:
+    explicit KeyCaptureButton(InputAction action, const QString& raKey, QWidget* parent = nullptr);
+
+    InputAction action() const { return m_action; }
+    QString retroArchKey() const { return m_raKey; }
+    void setRetroArchKey(const QString& raKey);
+    void setConflictHighlight(bool hasConflict);
+
+signals:
+    void keyChanged(rgba::InputAction action, const QString& raKey);
+    void reservedKeyAttempted(const QString& raKey);
+
+protected:
+    bool event(QEvent* ev) override;
+    void focusOutEvent(QFocusEvent* ev) override;
+
+private:
+    void startCapture();
+    void stopCapture();
+    void refreshLabel();
+
+    InputAction m_action;
+    QString m_raKey;
+    bool m_capturing = false;
+    bool m_conflict = false;
+};
 
 class SettingsDialog final : public QDialog {
     Q_OBJECT
@@ -23,8 +56,10 @@ class SettingsDialog final : public QDialog {
 public:
     enum Tab {
         TabRetroAchievements = 0,
-        TabPathsAndBios = 1,
-        TabAudioVideo = 2,
+        TabControls = 1,
+        TabSpeed = 2,
+        TabPathsAndBios = 3,
+        TabAudioVideo = 4,
     };
 
     explicit SettingsDialog(const AppSettings& initialSettings,
@@ -40,9 +75,14 @@ private slots:
     void onSaveClicked();
     void refreshBiosStatus();
     void updateSavesInputState();
+    void updateControlConflicts();
+    void restoreDefaultControls();
+    void updateSpeedUiState();
 
 private:
     QWidget* createRetroAchievementsPage();
+    QWidget* createControlsPage();
+    QWidget* createSpeedPage();
     QWidget* createPathsAndBiosPage();
     QWidget* createAudioVideoPage();
     void applyUiToSettings();
@@ -65,6 +105,22 @@ private:
     QPushButton* m_testLoginBtn = nullptr;
     QPushButton* m_logoutBtn = nullptr;
     QLabel* m_authStatusLabel = nullptr;
+
+    // Aba Controles
+    QMap<InputAction, KeyCaptureButton*> m_keyButtons;
+    QLabel* m_controlsWarningLabel = nullptr;
+    QCheckBox* m_gamepadEnabledCheck = nullptr;
+    QSpinBox* m_gamepadIndexSpin = nullptr;
+
+    // Aba Velocidade
+    QRadioButton* m_nativeSpeedRadio = nullptr;
+    QRadioButton* m_customSpeedRadio = nullptr;
+    QSpinBox* m_targetBaseFpsSpin = nullptr;
+    QLabel* m_targetBasePercentLabel = nullptr;
+    QCheckBox* m_ffUnlimitedCheck = nullptr;
+    QSpinBox* m_ffLimitFpsSpin = nullptr;
+    QCheckBox* m_showFpsCounterCheck = nullptr;
+    QLabel* m_speedNoteLabel = nullptr;
 
     // Aba Diretorios e BIOS
     QLineEdit* m_romDirEdit = nullptr;

@@ -1,5 +1,6 @@
 #include "config/AppPaths.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -72,6 +73,37 @@ QString AppPaths::findMgbaCore() {
     };
 #endif
     return firstExistingFile(candidates);
+}
+
+QString AppPaths::findJoypadAutoconfigDir() {
+#ifdef Q_OS_WIN
+    const QStringList candidates = {
+        QStringLiteral("C:/RetroArch-Win64/autoconfig"),
+        QDir::homePath() + QStringLiteral("/RetroArch-Win64/autoconfig"),
+    };
+#else
+    const QString home = QDir::homePath();
+    const QStringList candidates = {
+        QStringLiteral("/usr/share/libretro/autoconfig"),
+        QStringLiteral("/usr/share/retroarch/autoconfig"),
+        home + QStringLiteral("/.config/retroarch/autoconfig"),
+    };
+#endif
+    return firstExistingDir(candidates);
+}
+
+QString AppPaths::findFpsLimiterLibrary() {
+#if defined(Q_OS_LINUX)
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir(appDir).filePath(QStringLiteral("librgba_fps_limiter.so")),
+        QDir(appDir).filePath(QStringLiteral("../lib/librgba_fps_limiter.so")),
+        QDir(appDir).filePath(QStringLiteral("../lib64/librgba_fps_limiter.so")),
+    };
+    return firstExistingFile(candidates);
+#else
+    return {};
+#endif
 }
 
 QString AppPaths::appConfigDir() {

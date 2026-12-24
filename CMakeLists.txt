@@ -27,6 +27,8 @@ add_library(rgba_core STATIC
     src/config/AppPaths.cpp
     src/config/AppSettings.hpp
     src/config/AppSettings.cpp
+    src/input/InputConfig.hpp
+    src/input/InputConfig.cpp
     src/platform/WindowHost.hpp
     src/retroarch/ConfigBuilder.hpp
     src/retroarch/ConfigBuilder.cpp
@@ -75,6 +77,16 @@ if(UNIX AND NOT APPLE)
     )
     target_link_libraries(rgba_platform PRIVATE X11::X11)
     target_compile_definitions(rgba_platform PRIVATE RGBA_PLATFORM_LINUX=1)
+
+    # Limitador leve de apresentacao GLX/EGL para FPS alvo personalizado separado do fast-forward
+    add_library(rgba_fps_limiter SHARED
+        src/platform/linux/FpsLimiter.cpp
+    )
+    target_link_libraries(rgba_fps_limiter PRIVATE ${CMAKE_DL_LIBS})
+    target_compile_options(rgba_fps_limiter PRIVATE -Wall -Wextra -Wpedantic)
+    set_target_properties(rgba_fps_limiter PROPERTIES
+        OUTPUT_NAME "rgba_fps_limiter"
+    )
 elseif(WIN32)
     target_sources(rgba_platform PRIVATE
         src/platform/windows/StubWin32WindowHost.hpp

@@ -70,4 +70,8 @@ bool UdpCommandClient::fastForwardToggle(QString* errorReason) {
     return sendCommand(QStringLiteral("FAST_FORWARD"), errorReason);
 }
 
+bool UdpCommandClient::fpsToggle(QString* errorReason) {
+    return sendCommand(QStringLiteral("FPS_TOGGLE"), errorReason);
+}
+
 } // namespace rgba

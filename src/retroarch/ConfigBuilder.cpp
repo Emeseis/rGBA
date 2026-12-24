@@ -37,9 +37,10 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgBool(QStringLiteral("video_windowed_fullscreen"), false);
     out += cfgBool(QStringLiteral("video_window_show_decorations"), false);
     out += cfgBool(QStringLiteral("video_scale_integer"), false);
-    out += cfgBool(QStringLiteral("fps_show"), false);
+    out += cfgBool(QStringLiteral("fps_show"), cfg.showFpsCounter);
+    out += cfgLine(QStringLiteral("fps_update_interval"), QStringLiteral("15"));
     out += cfgLine(QStringLiteral("aspect_ratio_index"), QStringLiteral("22")); // Core provided (3:2 GBA)
-    out += cfgLine(QStringLiteral("video_driver"), cfg.videoDriver.isEmpty() ? QStringLiteral("glcore") : cfg.videoDriver);
+    out += cfgLine(QStringLiteral("video_driver"), cfg.effectiveVideoDriver());
 
     // Isolamento total: nao carrega overrides/remaps/playlists pessoais nem altera retroarch.cfg
     out += cfgBool(QStringLiteral("config_save_on_exit"), false);
@@ -59,16 +60,32 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("playlists"))));
     }
 
-    // Sincronizacao de quadros e velocidade base (59,73 FPS reais mesmo mudo e no XWayland)
-    out += cfgBool(QStringLiteral("video_vsync"), true);
-    out += cfgBool(QStringLiteral("vrr_runloop_enable"), true);
+    // Sincronizacao de quadros e velocidade base
+    const bool useCustomPacer = cfg.shouldUseExternalFpsLimiter();
+    if (useCustomPacer) {
+        // Com FPS alvo personalizado (>60), desabilita travas de 60 Hz para o limitador controlar a base
+        // enquanto Espaco/Tab disparam avanco rapido ilimitado via fastforward_frameskip
+        out += cfgBool(QStringLiteral("video_vsync"), false);
+        out += cfgBool(QStringLiteral("vrr_runloop_enable"), false);
+        out += cfgBool(QStringLiteral("audio_sync"), false);
+    } else {
+        out += cfgBool(QStringLiteral("video_vsync"), true);
+        out += cfgBool(QStringLiteral("vrr_runloop_enable"), true);
+        out += cfgBool(QStringLiteral("audio_sync"), true);
+    }
+
     out += cfgBool(QStringLiteral("audio_enable"), true);
-    out += cfgBool(QStringLiteral("audio_sync"), true);
 #if defined(Q_OS_LINUX)
     out += cfgLine(QStringLiteral("audio_driver"), QStringLiteral("pipewire"));
 #endif
     out += cfgBool(QStringLiteral("audio_mute_enable"), cfg.muteAudio);
-    out += cfgLine(QStringLiteral("fastforward_ratio"), QStringLiteral("0.000000"));
+
+    // Razao de avanco rapido (0.0 = ilimitado; >0 = FPS limite / 59.7275)
+    constexpr double kGbaNativeFps = 59.7275;
+    const double ffRatio = (cfg.fastForwardLimitFps > 0)
+                               ? (static_cast<double>(cfg.fastForwardLimitFps) / kGbaNativeFps)
+                               : 0.0;
+    out += cfgLine(QStringLiteral("fastforward_ratio"), QString::number(ffRatio, 'f', 6));
     out += cfgBool(QStringLiteral("fastforward_frameskip"), true);
 
     // Evita que a janela nativa trave ao clicar nos menus do Qt ou dispare hotkeys indesejadas
@@ -108,17 +125,10 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
         out += cfgLine(key, QStringLiteral("nul"));
     }
 
-    // Mapeamento GBA padrao do plano (Setas, A=Z, B=X, Start=Enter, Select=Backspace, L=A, R=S)
-    out += cfgLine(QStringLiteral("input_player1_up"), QStringLiteral("up"));
-    out += cfgLine(QStringLiteral("input_player1_down"), QStringLiteral("down"));
-    out += cfgLine(QStringLiteral("input_player1_left"), QStringLiteral("left"));
-    out += cfgLine(QStringLiteral("input_player1_right"), QStringLiteral("right"));
-    out += cfgLine(QStringLiteral("input_player1_a"), QStringLiteral("z"));
-    out += cfgLine(QStringLiteral("input_player1_b"), QStringLiteral("x"));
-    out += cfgLine(QStringLiteral("input_player1_start"), QStringLiteral("enter"));
-    out += cfgLine(QStringLiteral("input_player1_select"), QStringLiteral("backspace"));
-    out += cfgLine(QStringLiteral("input_player1_l"), QStringLiteral("a"));
-    out += cfgLine(QStringLiteral("input_player1_r"), QStringLiteral("s"));
+    // Mapeamento GBA configuravel pelo usuario (teclado + avanco rapido)
+    for (InputAction action : InputConfig::allActions()) {
+        out += cfgLine(InputConfig::retroArchConfigKey(action), cfg.input.keyFor(action));
+    }
     out += cfgLine(QStringLiteral("input_player1_x"), QStringLiteral("nul"));
     out += cfgLine(QStringLiteral("input_player1_y"), QStringLiteral("nul"));
     out += cfgLine(QStringLiteral("input_player1_l2"), QStringLiteral("nul"));
@@ -126,9 +136,14 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgLine(QStringLiteral("input_player1_l3"), QStringLiteral("nul"));
     out += cfgLine(QStringLiteral("input_player1_r3"), QStringLiteral("nul"));
 
-    // Avanco rapido: segurar Espaco, alternar Tab
-    out += cfgLine(QStringLiteral("input_hold_fast_forward"), QStringLiteral("space"));
-    out += cfgLine(QStringLiteral("input_toggle_fast_forward"), QStringLiteral("tab"));
+    // Controle fisico (deteccao automatica via udev/xinput)
+    out += cfgBool(QStringLiteral("input_autodetect_enable"), cfg.input.gamepadEnabled);
+    out += cfgLine(QStringLiteral("input_player1_joypad_index"),
+                   QString::number(cfg.input.gamepadEnabled ? cfg.input.gamepadIndex : -1));
+    if (!cfg.joypadAutoconfigDir.isEmpty()) {
+        out += cfgLine(QStringLiteral("joypad_autoconfig_dir"),
+                       QDir::toNativeSeparators(cfg.joypadAutoconfigDir));
+    }
 
     // Controle local via UDP loopback (127.0.0.1)
     out += cfgBool(QStringLiteral("network_cmd_enable"), true);

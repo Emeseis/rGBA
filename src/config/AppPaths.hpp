@@ -20,6 +20,8 @@ public:
 
     static QString findRetroArchBinary();
     static QString findMgbaCore();
+    static QString findJoypadAutoconfigDir();
+    static QString findFpsLimiterLibrary();
     static QString appConfigDir();
     static QString isolatedRetroArchDir();
     static QString isolatedPocSavesDir();

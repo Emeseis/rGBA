@@ -92,6 +92,11 @@
   "QWindow::fromWinId failed for X11 window 0x%1.": "QWindow::fromWinId falhou para a janela X11 0x%1.",
   "QWidget::createWindowContainer failed while embedding the window.": "QWidget::createWindowContainer falhou ao incorporar a janela.",
   "RetroArch X11 window was destroyed.": "A janela X11 do RetroArch foi destruída.",
+  "Invalid process ID or host widget for Win32 embedding.": "ID de processo ou contêiner inválido para incorporação Win32.",
+  "Timed out waiting for RetroArch Win32 window (PID %1).": "Tempo esgotado aguardando a janela Win32 do RetroArch (PID %1).",
+  "Failed to create native Win32 container window.": "Falha ao criar a janela contêiner nativa Win32.",
+  "Win32 SetParent failed while embedding the RetroArch window.": "Win32 SetParent falhou ao incorporar a janela do RetroArch.",
+  "RetroArch Win32 window was destroyed.": "A janela Win32 do RetroArch foi destruída.",
   "Win32WindowHost is not implemented yet (planned for Windows stage W2).": "Win32WindowHost ainda não implementado (previsto para a etapa Windows W2).",
 
   "Use File → Open ROM (Ctrl+O) or drag and drop a .gba file onto this window.": "Use Arquivo → Abrir ROM (Ctrl+O) ou arraste um arquivo .gba para esta janela.",

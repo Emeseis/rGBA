@@ -17,6 +17,15 @@ public:
     explicit QProcessSessionProcess(QObject* parent = nullptr)
         : ISessionProcess(parent), m_proc(this) {
         m_proc.setProcessChannelMode(QProcess::MergedChannels);
+#if defined(Q_OS_WIN)
+        // Prevent RetroArch from flashing a black console window on Windows (CREATE_NO_WINDOW = 0x08000000).
+        m_proc.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
+            constexpr unsigned long kWinCreateNoWindow = 0x08000000UL;
+            args->flags |= kWinCreateNoWindow;
+        });
+        m_logPollTimer.setInterval(100);
+        connect(&m_logPollTimer, &QTimer::timeout, this, [this]() { pollLogFile(); });
+#endif
         connect(&m_proc, &QProcess::readyReadStandardOutput, this, [this]() {
             m_buffer.append(m_proc.readAllStandardOutput());
             int newlineIndex = -1;
@@ -28,6 +37,14 @@ public:
         });
         connect(&m_proc, &QProcess::finished, this,
                 [this](int exitCode, QProcess::ExitStatus status) {
+#if defined(Q_OS_WIN)
+                    m_logPollTimer.stop();
+                    pollLogFile();
+                    if (!m_logFileRemainder.isEmpty()) {
+                        emit outputLine(QString::fromUtf8(m_logFileRemainder).trimmed());
+                        m_logFileRemainder.clear();
+                    }
+#endif
                     if (!m_buffer.isEmpty()) {
                         emit outputLine(QString::fromUtf8(m_buffer).trimmed());
                         m_buffer.clear();
@@ -40,9 +57,33 @@ public:
                const QStringList& args,
                const QProcessEnvironment& env) override {
         m_buffer.clear();
+#if defined(Q_OS_WIN)
+        m_logPollTimer.stop();
+        m_logFilePath.clear();
+        m_logFileOffset = 0;
+        m_logFileRemainder.clear();
+        const int logIdx = args.indexOf(QStringLiteral("--log-file"));
+        if (logIdx >= 0 && logIdx + 1 < args.size()) {
+            m_logFilePath = args.at(logIdx + 1);
+            if (QFile::exists(m_logFilePath)) {
+                QFile::remove(m_logFilePath);
+            }
+        }
+        // Run from RetroArch's install folder so side-by-side DLLs are always resolved on Windows.
+        const QString workDir = QFileInfo(program).absolutePath();
+        if (!workDir.isEmpty()) {
+            m_proc.setWorkingDirectory(workDir);
+        }
+#endif
         m_proc.setProcessEnvironment(env);
         m_proc.start(program, args);
-        return m_proc.waitForStarted(5000);
+        const bool started = m_proc.waitForStarted(5000);
+#if defined(Q_OS_WIN)
+        if (started && !m_logFilePath.isEmpty()) {
+            m_logPollTimer.start();
+        }
+#endif
+        return started;
     }
 
     bool isRunning() const override {
@@ -77,6 +118,44 @@ public:
     }
 
 private:
+#if defined(Q_OS_WIN)
+    void pollLogFile() {
+        if (m_logFilePath.isEmpty()) {
+            return;
+        }
+        QFile file(m_logFilePath);
+        if (!file.exists() || !file.open(QIODevice::ReadOnly)) {
+            return;
+        }
+        if (file.size() < m_logFileOffset) {
+            m_logFileOffset = 0;
+        }
+        if (!file.seek(m_logFileOffset)) {
+            return;
+        }
+        const QByteArray chunk = file.readAll();
+        if (chunk.isEmpty()) {
+            return;
+        }
+        m_logFileOffset += chunk.size();
+        m_logFileRemainder.append(chunk);
+
+        int newlineIndex = -1;
+        while ((newlineIndex = m_logFileRemainder.indexOf('\n')) != -1) {
+            const QByteArray rawLine = m_logFileRemainder.left(newlineIndex);
+            m_logFileRemainder.remove(0, newlineIndex + 1);
+            const QString line = QString::fromUtf8(rawLine).trimmed();
+            if (!line.isEmpty()) {
+                emit outputLine(line);
+            }
+        }
+    }
+
+    QTimer m_logPollTimer;
+    QString m_logFilePath;
+    qint64 m_logFileOffset = 0;
+    QByteArray m_logFileRemainder;
+#endif
     QProcess m_proc;
     QByteArray m_buffer;
 };

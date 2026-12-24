@@ -42,6 +42,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgBool(QStringLiteral("video_fullscreen"), false);
     out += cfgBool(QStringLiteral("video_windowed_fullscreen"), false);
     out += cfgBool(QStringLiteral("video_window_show_decorations"), false);
+    out += cfgBool(QStringLiteral("video_window_save_positions"), false);
     out += cfgBool(QStringLiteral("video_scale_integer"), false);
     out += cfgBool(QStringLiteral("fps_show"), cfg.showFpsCounter);
     out += cfgLine(QStringLiteral("fps_update_interval"), QStringLiteral("15"));
@@ -310,10 +311,23 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
     return true;
 }
 
+QString ConfigBuilder::sessionLogFilePath(const RetroArchSessionConfig& cfg) {
+    if (cfg.sessionDir.isEmpty()) {
+        return {};
+    }
+    return QDir(cfg.sessionDir).filePath(QStringLiteral("retroarch.log"));
+}
+
 QStringList ConfigBuilder::buildLaunchArguments(const RetroArchSessionConfig& cfg,
                                                 const QString& configFilePath) {
     QStringList args;
     args << QStringLiteral("--verbose");
+#if defined(Q_OS_WIN)
+    const QString logPath = sessionLogFilePath(cfg);
+    if (!logPath.isEmpty()) {
+        args << QStringLiteral("--log-file") << QDir::toNativeSeparators(logPath);
+    }
+#endif
     args << QStringLiteral("--config") << configFilePath;
     args << QStringLiteral("-L") << cfg.corePath;
     args << cfg.romPath;

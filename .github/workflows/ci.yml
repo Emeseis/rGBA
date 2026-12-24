@@ -94,6 +94,24 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --preset windows-release --output-on-failure -V
 
+      - name: Package portable Windows x64 ZIP (test artifact)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\rGBA-windows-x64 | Out-Null
+          Copy-Item build\windows-release\rGBA.exe dist\rGBA-windows-x64\
+          Copy-Item README.md dist\rGBA-windows-x64\
+          windeployqt --no-translations --no-opengl-sw dist\rGBA-windows-x64\rGBA.exe
+          Compress-Archive -Path dist\rGBA-windows-x64\* -DestinationPath rGBA-windows-x64.zip -Force
+          (Get-FileHash rGBA-windows-x64.zip -Algorithm SHA256).Hash + "  rGBA-windows-x64.zip" | Out-File -Encoding ascii rGBA-windows-x64.zip.sha256
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rGBA-windows-x64
+          path: |
+            rGBA-windows-x64.zip
+            rGBA-windows-x64.zip.sha256
+
   release:
     name: Publish GitHub Release (tags v*)
     needs: [ build-linux, build-windows ]

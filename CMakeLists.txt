@@ -101,18 +101,26 @@ if(UNIX AND NOT APPLE)
     )
 elseif(WIN32)
     target_sources(rgba_platform PRIVATE
-        src/platform/windows/StubWin32WindowHost.hpp
-        src/platform/windows/StubWin32WindowHost.cpp
+        src/platform/windows/Win32WindowHost.hpp
+        src/platform/windows/Win32WindowHost.cpp
     )
+    target_link_libraries(rgba_platform PRIVATE user32)
     target_compile_definitions(rgba_platform PRIVATE RGBA_PLATFORM_WINDOWS=1)
 else()
     message(FATAL_ERROR "Unsupported platform for rGBA.")
 endif()
 
 # Main executable
-add_executable(rGBA WIN32
-    src/app/main.cpp
-)
+if(WIN32)
+    add_executable(rGBA WIN32
+        src/app/main.cpp
+        packaging/windows/rgba.rc
+    )
+else()
+    add_executable(rGBA
+        src/app/main.cpp
+    )
+endif()
 
 target_link_libraries(rGBA PRIVATE
     rgba_core

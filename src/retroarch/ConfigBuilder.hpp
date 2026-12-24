@@ -41,7 +41,11 @@ struct RetroArchSessionConfig {
     InputConfig input = InputConfig::defaults();
 
     bool shouldUseExternalFpsLimiter() const {
+#if defined(Q_OS_LINUX)
         return useCustomBaseFps && targetBaseFps > 60;
+#else
+        return false;
+#endif
     }
 
     QString effectiveVideoDriver() const {
@@ -63,6 +67,7 @@ public:
     static bool writeSessionConfigFile(const RetroArchSessionConfig& cfg,
                                        QString* outConfigPath,
                                        QString* errorReason = nullptr);
+    static QString sessionLogFilePath(const RetroArchSessionConfig& cfg);
     static QStringList buildLaunchArguments(const RetroArchSessionConfig& cfg,
                                             const QString& configFilePath);
 };

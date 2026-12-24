@@ -5,7 +5,7 @@
 #if defined(Q_OS_LINUX)
 #include "platform/linux/X11WindowHost.hpp"
 #elif defined(Q_OS_WIN)
-#include "platform/windows/StubWin32WindowHost.hpp"
+#include "platform/windows/Win32WindowHost.hpp"
 #endif
 
 #include <QApplication>
@@ -42,7 +42,7 @@ int main(int argc, char* argv[]) {
 #if defined(Q_OS_LINUX)
     rgba::X11WindowHost windowHost;
 #elif defined(Q_OS_WIN)
-    rgba::StubWin32WindowHost windowHost;
+    rgba::Win32WindowHost windowHost;
 #endif
 
     rgba::MainWindow window(&windowHost);

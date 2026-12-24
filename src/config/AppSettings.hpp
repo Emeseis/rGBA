@@ -3,6 +3,7 @@
 #include "input/InputConfig.hpp"
 
 #include <QString>
+#include <QStringList>
 
 namespace rgba {
 
@@ -17,9 +18,15 @@ struct AppSettings {
     bool enableCheevos = true;
     bool hardcoreMode = true;
 
+    // BIOS e opcoes do nucleo mGBA
+    bool useBios = true;
+    bool skipBiosIntro = false;
+    // Fragmentos de nome de ROM que exigem mgba_use_bios=ON + mgba_skip_bios=ON
+    QStringList skipBiosRomPatterns = {QStringLiteral("Professor Oak")};
+
     // Velocidade:
     // useCustomBaseFps == false -> velocidade base nativa 1x (~59.73 FPS)
-    // useCustomBaseFps == true  -> velocidade base no FPS alvo personalizado (ex.: 90, 120, 152 FPS)
+    // useCustomBaseFps == true  -> velocidade base no FPS alvo personalizado (ex.: 90, 120, 180 FPS)
     //                              mantendo Espaco/Tab livres para avanco rapido ilimitado!
     bool useCustomBaseFps = false;
     int targetBaseFps = 120;
@@ -36,6 +43,8 @@ struct AppSettings {
     QString biosDir;
     QString savesDir;
     bool useIsolatedPocSaves = true;
+    bool autoBackupSaves = true;
+    QStringList recentRoms;
 
     // Credenciais armazenadas separadamente em credentials.json (somente usuario + token)
     QString cheevosUsername;
@@ -46,6 +55,9 @@ struct AppSettings {
     }
 
     QString effectiveSavesDir() const;
+    bool shouldSkipBiosForRom(const QString& romPath, bool* matchedException = nullptr) const;
+    void addRecentRom(const QString& romPath, int maxItems = 10);
+    void clearRecentRoms();
 
     static AppSettings load(const QString& configDir = QString());
     bool save(const QString& configDir = QString(), QString* errorReason = nullptr) const;

@@ -126,7 +126,11 @@ private:
     QLineEdit* m_romDirEdit = nullptr;
     QLineEdit* m_biosDirEdit = nullptr;
     QLabel* m_biosStatusLabel = nullptr;
+    QCheckBox* m_useBiosCheck = nullptr;
+    QCheckBox* m_skipBiosIntroCheck = nullptr;
+    QLineEdit* m_skipBiosPatternsEdit = nullptr;
     QCheckBox* m_isolatedSavesCheck = nullptr;
+    QCheckBox* m_autoBackupSavesCheck = nullptr;
     QLineEdit* m_savesDirEdit = nullptr;
     QPushButton* m_savesDirBrowseBtn = nullptr;
     QLineEdit* m_retroArchBinEdit = nullptr;

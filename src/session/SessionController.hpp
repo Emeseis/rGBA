@@ -6,6 +6,7 @@
 #include "retroarch/UdpCommandClient.hpp"
 #include "session/SessionState.hpp"
 
+#include <QLockFile>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -55,6 +56,7 @@ public:
     const RetroArchSessionConfig& activeConfig() const { return m_activeConfig; }
     QString currentRomPath() const { return m_activeConfig.romPath; }
     QString lastError() const { return m_lastError; }
+    QString lastBackupPath() const { return m_lastBackupPath; }
     QStringList recentSanitizedLogs() const { return m_logParser.recentSanitizedLogs(); }
 
     bool startSession(const RetroArchSessionConfig& config, QWidget* hostParent);
@@ -91,6 +93,9 @@ private:
     void setState(SessionState next);
     void failSession(const QString& message);
     bool writeLiveTargetFpsFile(int fps);
+    bool acquireSaveLock(const RetroArchSessionConfig& config, QString* errorReason);
+    void releaseSaveLock();
+    void createSaveBackupIfNeeded(const RetroArchSessionConfig& config);
 
     WindowHost* m_windowHost = nullptr;
     std::unique_ptr<ISessionProcess> m_process;
@@ -99,7 +104,9 @@ private:
     RetroArchSessionConfig m_activeConfig;
     SessionState m_state = SessionState::Idle;
     QString m_lastError;
+    QString m_lastBackupPath;
     QString m_liveTargetFpsPath;
+    std::unique_ptr<QLockFile> m_saveLock;
     QTimer m_stopTimer;
     bool m_stopRequested = false;
     std::optional<RetroArchSessionConfig> m_pendingRestartConfig;

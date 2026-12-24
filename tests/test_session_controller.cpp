@@ -145,6 +145,48 @@ private slots:
         QCOMPARE(errorSpy.count(), 1);
         QVERIFY(host.detachCalls >= 1);
     }
+
+    // D2: backup automatico do .srm e bloqueio contra duas sessoes gravando o mesmo save
+    void testSaveBackupAndDuplicateLockProtection() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        auto cfg = makeSyntheticConfig(tempDir);
+        cfg.autoBackupSaves = true;
+
+        QVERIFY(QDir().mkpath(cfg.savesDir));
+        const QString srmPath = QDir(cfg.savesDir).filePath(QStringLiteral("Jogo Teste [BR].srm"));
+        {
+            QFile srm(srmPath);
+            QVERIFY(srm.open(QIODevice::WriteOnly));
+            srm.write("SAVE_DATA_12345");
+            srm.close();
+        }
+
+        QWidget hostParent;
+        FakeWindowHost host1;
+        auto proc1 = std::make_unique<FakeSessionProcess>();
+        auto* rawProc1 = proc1.get();
+        SessionController ctrl1(&host1, std::move(proc1));
+
+        QVERIFY(ctrl1.startSession(cfg, &hostParent));
+        QVERIFY(!ctrl1.lastBackupPath().isEmpty());
+        QVERIFY(QFile::exists(ctrl1.lastBackupPath()));
+
+        // Segunda sessao tentando abrir o mesmo save simultaneamente deve ser bloqueada
+        FakeWindowHost host2;
+        auto proc2 = std::make_unique<FakeSessionProcess>();
+        SessionController ctrl2(&host2, std::move(proc2));
+        QVERIFY(!ctrl2.startSession(cfg, &hostParent));
+        QCOMPARE(ctrl2.state(), SessionState::Error);
+        QVERIFY(ctrl2.lastError().contains(QStringLiteral("em uso")));
+
+        // Ao encerrar a primeira sessao, o lock e liberado
+        ctrl1.stopSession();
+        rawProc1->simulateExit(0, QProcess::NormalExit);
+        QCOMPARE(ctrl1.state(), SessionState::Idle);
+        QVERIFY(ctrl2.startSession(cfg, &hostParent));
+    }
 };
 
 QTEST_MAIN(TestSessionController)

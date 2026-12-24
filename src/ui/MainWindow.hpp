@@ -11,8 +11,12 @@
 
 class QAction;
 class QActionGroup;
+class QDragEnterEvent;
+class QDropEvent;
 class QLabel;
+class QMenu;
 class QStackedWidget;
+class QVBoxLayout;
 class QWidget;
 
 namespace rgba {
@@ -48,15 +52,20 @@ public:
     explicit MainWindow(WindowHost* windowHost, QWidget* parent = nullptr);
     ~MainWindow() override;
 
+    void openRomPath(const QString& romPath);
+
 protected:
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private slots:
     void openRomDialog();
     void closeCurrentGame();
     void togglePause();
     void resetGame();
+    void reopenCurrentSession();
     void toggleMute();
     void toggleFastForward();
     void openRetroArchMenu();
@@ -78,6 +87,7 @@ private slots:
 private:
     void setupUi();
     void setupMenus();
+    void rebuildRecentUi();
     RetroArchSessionConfig buildSessionConfig(const QString& romPath) const;
     void updateActionStates();
     void updateWindowTitle();
@@ -89,15 +99,18 @@ private:
 
     QStackedWidget* m_stack = nullptr;
     QWidget* m_emptyPage = nullptr;
+    QVBoxLayout* m_recentButtonsLayout = nullptr;
     AspectRatioHost* m_gameHost = nullptr;
 
     QLabel* m_statusLabel = nullptr;
     QLabel* m_cheevosLabel = nullptr;
 
+    QMenu* m_recentMenu = nullptr;
     QAction* m_actionOpenRom = nullptr;
     QAction* m_actionCloseGame = nullptr;
     QAction* m_actionPause = nullptr;
     QAction* m_actionReset = nullptr;
+    QAction* m_actionReopenSession = nullptr;
     QAction* m_actionFastForward = nullptr;
     QAction* m_actionMute = nullptr;
     QAction* m_actionShowFps = nullptr;

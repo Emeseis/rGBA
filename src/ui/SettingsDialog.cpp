@@ -2,7 +2,9 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QEvent>
 #include <QFileDialog>
 #include <QFocusEvent>
@@ -19,6 +21,7 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace rgba {
@@ -149,7 +152,7 @@ SettingsDialog::SettingsDialog(const AppSettings& initialSettings,
       m_settings(initialSettings),
       m_auth(new RetroAchievementsAuth(this)) {
     setWindowTitle(QStringLiteral("Configurações — rGBA"));
-    resize(780, 520);
+    resize(800, 560);
 
     connect(m_auth, &RetroAchievementsAuth::loginFinished,
             this, &SettingsDialog::onLoginFinished);
@@ -406,7 +409,11 @@ QWidget* SettingsDialog::createSpeedPage() {
 }
 
 QWidget* SettingsDialog::createPathsAndBiosPage() {
-    auto* page = new QWidget(this);
+    auto* scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+
+    auto* page = new QWidget(scroll);
     auto* layout = new QVBoxLayout(page);
 
     auto* gamesGroup = new QGroupBox(QStringLiteral("Pastas de jogos, BIOS e saves"), page);
@@ -438,8 +445,24 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     m_biosStatusLabel = makeResponsiveLabel(gamesGroup);
     gamesForm->addRow(QString(), m_biosStatusLabel);
 
+    m_useBiosCheck = new QCheckBox(
+        QStringLiteral("Usar BIOS oficial de GBA quando disponível (mgba_use_bios)"), gamesGroup);
+    m_useBiosCheck->setChecked(m_settings.useBios);
+    gamesForm->addRow(QString(), m_useBiosCheck);
+
+    m_skipBiosIntroCheck = new QCheckBox(
+        QStringLiteral("Pular animação inicial da BIOS em todos os jogos (mgba_skip_bios)"), gamesGroup);
+    m_skipBiosIntroCheck->setChecked(m_settings.skipBiosIntro);
+    gamesForm->addRow(QString(), m_skipBiosIntroCheck);
+
+    m_skipBiosPatternsEdit = new QLineEdit(
+        m_settings.skipBiosRomPatterns.join(QStringLiteral(", ")), gamesGroup);
+    m_skipBiosPatternsEdit->setPlaceholderText(QStringLiteral("Ex.: Professor Oak, FireRed Hack"));
+    gamesForm->addRow(QStringLiteral("Exceções p/ pular BIOS:"), m_skipBiosPatternsEdit);
+
     m_isolatedSavesCheck = new QCheckBox(
-        QStringLiteral("Usar pasta isolada de testes (protege seus saves .srm originais)"), gamesGroup);
+        QStringLiteral("Usar pasta isolada de testes (desmarque para usar sua pasta definitiva de .srm)"),
+        gamesGroup);
     m_isolatedSavesCheck->setChecked(m_settings.useIsolatedPocSaves);
     connect(m_isolatedSavesCheck, &QCheckBox::toggled, this, &SettingsDialog::updateSavesInputState);
     gamesForm->addRow(QString(), m_isolatedSavesCheck);
@@ -453,7 +476,28 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
             m_savesDirEdit->setText(dir);
         }
     });
-    gamesForm->addRow(QStringLiteral("Saves (.srm):"), makeBrowseRow(m_savesDirEdit, m_savesDirBrowseBtn));
+    auto* openSavesBtn = new QPushButton(QStringLiteral("Abrir pasta"), gamesGroup);
+    connect(openSavesBtn, &QPushButton::clicked, this, [this]() {
+        AppSettings tmp = m_settings;
+        tmp.useIsolatedPocSaves = m_isolatedSavesCheck->isChecked();
+        tmp.savesDir = m_savesDirEdit->text().trimmed();
+        const QString target = tmp.effectiveSavesDir();
+        QDir().mkpath(target);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+    });
+    auto* savesRow = new QHBoxLayout();
+    savesRow->setContentsMargins(0, 0, 0, 0);
+    savesRow->addWidget(m_savesDirEdit, 1);
+    savesRow->addWidget(m_savesDirBrowseBtn);
+    savesRow->addWidget(openSavesBtn);
+    gamesForm->addRow(QStringLiteral("Saves (.srm):"), savesRow);
+
+    m_autoBackupSavesCheck = new QCheckBox(
+        QStringLiteral("Criar backup automático do .srm antes de abrir o jogo (mantém últimos 3)"),
+        gamesGroup);
+    m_autoBackupSavesCheck->setChecked(m_settings.autoBackupSaves);
+    gamesForm->addRow(QString(), m_autoBackupSavesCheck);
+
     layout->addWidget(gamesGroup);
 
     auto* engineGroup = new QGroupBox(QStringLiteral("Motor RetroArch e núcleo mGBA"), page);
@@ -486,7 +530,8 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     layout->addWidget(engineGroup);
     layout->addStretch(1);
 
-    return page;
+    scroll->setWidget(page);
+    return scroll;
 }
 
 QWidget* SettingsDialog::createAudioVideoPage() {
@@ -645,7 +690,17 @@ void SettingsDialog::applyUiToSettings() {
 
     m_settings.romDir = m_romDirEdit->text().trimmed();
     m_settings.biosDir = m_biosDirEdit->text().trimmed();
+    m_settings.useBios = m_useBiosCheck->isChecked();
+    m_settings.skipBiosIntro = m_skipBiosIntroCheck->isChecked();
+    m_settings.skipBiosRomPatterns.clear();
+    for (const QString& part : m_skipBiosPatternsEdit->text().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QString trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) {
+            m_settings.skipBiosRomPatterns.append(trimmed);
+        }
+    }
     m_settings.useIsolatedPocSaves = m_isolatedSavesCheck->isChecked();
+    m_settings.autoBackupSaves = m_autoBackupSavesCheck->isChecked();
     m_settings.savesDir = m_savesDirEdit->text().trimmed();
     m_settings.retroArchBinary = m_retroArchBinEdit->text().trimmed();
     m_settings.mgbaCorePath = m_mgbaCoreEdit->text().trimmed();

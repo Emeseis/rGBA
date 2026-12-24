@@ -25,6 +25,12 @@ struct RetroArchSessionConfig {
     QString cheevosUsername;
     QString cheevosToken;
 
+    // BIOS / opcoes do nucleo mGBA
+    bool mgbaUseBios = true;
+    bool mgbaSkipBios = false;
+    bool biosExceptionApplied = false;
+    bool autoBackupSaves = true;
+
     // Velocidade
     bool useCustomBaseFps = false;
     int targetBaseFps = 120;
@@ -52,6 +58,7 @@ struct RetroArchSessionConfig {
 class ConfigBuilder {
 public:
     static QString renderSessionConfig(const RetroArchSessionConfig& cfg);
+    static QString renderMgbaCoreOptions(const RetroArchSessionConfig& cfg);
     static bool writeSessionConfigFile(const RetroArchSessionConfig& cfg,
                                        QString* outConfigPath,
                                        QString* errorReason = nullptr);

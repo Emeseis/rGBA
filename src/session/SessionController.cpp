@@ -2,6 +2,7 @@
 
 #include "config/AppPaths.hpp"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -109,6 +110,7 @@ SessionController::~SessionController() {
         m_udpClient.quitRetroArch();
         m_process->terminateProcess();
     }
+    releaseSaveLock();
 }
 
 bool SessionController::startSession(const RetroArchSessionConfig& config, QWidget* hostParent) {
@@ -144,6 +146,14 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
         failSession(errorReason);
         return false;
     }
+
+    if (!acquireSaveLock(m_activeConfig, &errorReason)) {
+        failSession(errorReason);
+        return false;
+    }
+
+    m_lastBackupPath.clear();
+    createSaveBackupIfNeeded(m_activeConfig);
 
     m_logParser.reset();
     m_lastError.clear();
@@ -182,6 +192,7 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
 
     const QStringList args = ConfigBuilder::buildLaunchArguments(m_activeConfig, generatedConfigPath);
     if (!m_process->start(m_activeConfig.retroArchBinary, args, env)) {
+        releaseSaveLock();
         failSession(QStringLiteral("Falha ao iniciar o RetroArch: %1").arg(m_process->errorString()));
         return false;
     }
@@ -189,6 +200,7 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     const qint64 pid = m_process->processId();
     if (pid <= 0) {
         m_process->killProcess();
+        releaseSaveLock();
         failSession(QStringLiteral("RetroArch iniciou sem identificador de processo valido."));
         return false;
     }
@@ -361,6 +373,7 @@ void SessionController::onProcessOutput(const QString& line) {
 
 void SessionController::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus) {
     m_stopTimer.stop();
+    releaseSaveLock();
     if (m_windowHost) {
         m_windowHost->detach();
     }
@@ -411,6 +424,82 @@ void SessionController::failSession(const QString& message) {
     m_lastError = message;
     setState(SessionState::Error);
     emit sessionError(message);
+}
+
+bool SessionController::acquireSaveLock(const RetroArchSessionConfig& config, QString* errorReason) {
+    releaseSaveLock();
+    if (config.savesDir.trimmed().isEmpty()) {
+        return true;
+    }
+
+    QDir savesDir(config.savesDir);
+    if (!savesDir.exists() && !savesDir.mkpath(QStringLiteral("."))) {
+        if (errorReason) {
+            *errorReason = QStringLiteral("Nao foi possivel acessar a pasta de saves: %1").arg(config.savesDir);
+        }
+        return false;
+    }
+
+    const QString romBase = QFileInfo(config.romPath).completeBaseName();
+    const QString lockPath = savesDir.filePath(QStringLiteral(".%1.srm.lock").arg(romBase));
+    auto lock = std::make_unique<QLockFile>(lockPath);
+    lock->setStaleLockTime(0); // Considera stale apenas se o PID gravado nao existir mais
+    if (!lock->tryLock(0)) {
+        if (errorReason) {
+            *errorReason = QStringLiteral(
+                "Este save (.srm) ja esta em uso por outra sessao do rGBA (%1). "
+                "Feche a outra instancia antes de abrir novamente para evitar corromper o progresso.")
+                               .arg(romBase);
+        }
+        return false;
+    }
+
+    m_saveLock = std::move(lock);
+    return true;
+}
+
+void SessionController::releaseSaveLock() {
+    if (m_saveLock != nullptr) {
+        m_saveLock->unlock();
+        m_saveLock.reset();
+    }
+}
+
+void SessionController::createSaveBackupIfNeeded(const RetroArchSessionConfig& config) {
+    if (!config.autoBackupSaves || config.savesDir.trimmed().isEmpty()) {
+        return;
+    }
+
+    const QString romBase = QFileInfo(config.romPath).completeBaseName();
+    const QDir savesDir(config.savesDir);
+    const QString srmPath = savesDir.filePath(romBase + QStringLiteral(".srm"));
+    if (!QFileInfo::exists(srmPath)) {
+        return;
+    }
+
+    const QDir backupDir(savesDir.filePath(QStringLiteral(".rgba-backups")));
+    if (!backupDir.exists() && !backupDir.mkpath(QStringLiteral("."))) {
+        return;
+    }
+
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    const QString backupName = QStringLiteral("%1.%2.srm.bak").arg(romBase, stamp);
+    const QString backupPath = backupDir.filePath(backupName);
+    if (QFile::exists(backupPath)) {
+        QFile::remove(backupPath);
+    }
+    if (QFile::copy(srmPath, backupPath)) {
+        m_lastBackupPath = backupPath;
+    }
+
+    // Mantem somente os 3 backups mais recentes por jogo
+    const QStringList existing = backupDir.entryList(
+        {QStringLiteral("%1.*.srm.bak").arg(romBase)},
+        QDir::Files,
+        QDir::Name | QDir::Reversed);
+    for (int i = 3; i < existing.size(); ++i) {
+        QFile::remove(backupDir.filePath(existing[i]));
+    }
 }
 
 } // namespace rgba

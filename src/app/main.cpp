@@ -8,6 +8,8 @@
 
 #include <QApplication>
 #include <QByteArray>
+#include <QFileInfo>
+#include <QTimer>
 
 int main(int argc, char* argv[]) {
 #if defined(Q_OS_LINUX)
@@ -29,6 +31,14 @@ int main(int argc, char* argv[]) {
 
     rgba::MainWindow window(&windowHost);
     window.show();
+
+    const QStringList cliArgs = app.arguments();
+    if (cliArgs.size() >= 2) {
+        const QString candidateRom = QFileInfo(cliArgs.at(1)).absoluteFilePath();
+        QTimer::singleShot(0, &window, [&window, candidateRom]() {
+            window.openRomPath(candidateRom);
+        });
+    }
 
     return app.exec();
 }

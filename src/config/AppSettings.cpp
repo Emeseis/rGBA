@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -87,6 +88,39 @@ QString AppSettings::effectiveSavesDir() const {
     return savesDir;
 }
 
+bool AppSettings::shouldSkipBiosForRom(const QString& romPath, bool* matchedException) const {
+    const QString fileName = QFileInfo(romPath).fileName();
+    for (const QString& rawPattern : skipBiosRomPatterns) {
+        const QString pattern = rawPattern.trimmed();
+        if (!pattern.isEmpty() && fileName.contains(pattern, Qt::CaseInsensitive)) {
+            if (matchedException != nullptr) {
+                *matchedException = true;
+            }
+            return true;
+        }
+    }
+    if (matchedException != nullptr) {
+        *matchedException = false;
+    }
+    return skipBiosIntro;
+}
+
+void AppSettings::addRecentRom(const QString& romPath, int maxItems) {
+    const QString clean = QFileInfo(romPath).absoluteFilePath();
+    if (clean.isEmpty()) {
+        return;
+    }
+    recentRoms.removeAll(clean);
+    recentRoms.prepend(clean);
+    while (recentRoms.size() > maxItems) {
+        recentRoms.removeLast();
+    }
+}
+
+void AppSettings::clearRecentRoms() {
+    recentRoms.clear();
+}
+
 AppSettings AppSettings::load(const QString& configDir) {
     const DetectedPaths detected = AppPaths::detect();
     AppSettings settings;
@@ -130,6 +164,21 @@ AppSettings AppSettings::load(const QString& configDir) {
         settings.enableCheevos = obj.value(QStringLiteral("enableCheevos")).toBool(true);
         settings.hardcoreMode = obj.value(QStringLiteral("hardcoreMode")).toBool(true);
 
+        const QJsonObject biosObj = obj.value(QStringLiteral("bios")).toObject();
+        if (!biosObj.isEmpty()) {
+            settings.useBios = biosObj.value(QStringLiteral("useBios")).toBool(true);
+            settings.skipBiosIntro = biosObj.value(QStringLiteral("skipBiosIntro")).toBool(false);
+            if (biosObj.contains(QStringLiteral("skipBiosRomPatterns"))) {
+                settings.skipBiosRomPatterns.clear();
+                for (const QJsonValue& val : biosObj.value(QStringLiteral("skipBiosRomPatterns")).toArray()) {
+                    const QString pat = val.toString().trimmed();
+                    if (!pat.isEmpty()) {
+                        settings.skipBiosRomPatterns.append(pat);
+                    }
+                }
+            }
+        }
+
         const QJsonObject speedObj = obj.value(QStringLiteral("speed")).toObject();
         if (!speedObj.isEmpty()) {
             settings.useCustomBaseFps = speedObj.value(QStringLiteral("useCustomBaseFps")).toBool(false);
@@ -155,6 +204,15 @@ AppSettings AppSettings::load(const QString& configDir) {
         loadIfValidOrKeep(pathsObj, QStringLiteral("biosDir"), settings.biosDir);
         loadIfValidOrKeep(pathsObj, QStringLiteral("savesDir"), settings.savesDir);
         settings.useIsolatedPocSaves = pathsObj.value(QStringLiteral("useIsolatedPocSaves")).toBool(true);
+        settings.autoBackupSaves = pathsObj.value(QStringLiteral("autoBackupSaves")).toBool(true);
+
+        settings.recentRoms.clear();
+        for (const QJsonValue& val : pathsObj.value(QStringLiteral("recentRoms")).toArray()) {
+            const QString path = val.toString().trimmed();
+            if (!path.isEmpty() && !settings.recentRoms.contains(path)) {
+                settings.recentRoms.append(path);
+            }
+        }
     }
 
     QJsonObject credObj;
@@ -176,6 +234,11 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
         return false;
     }
 
+    QJsonArray recentArr;
+    for (const QString& rom : recentRoms) {
+        recentArr.append(rom);
+    }
+
     QJsonObject pathsObj;
     pathsObj.insert(QStringLiteral("retroArchBinary"), retroArchBinary);
     pathsObj.insert(QStringLiteral("mgbaCorePath"), mgbaCorePath);
@@ -183,6 +246,19 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     pathsObj.insert(QStringLiteral("biosDir"), biosDir);
     pathsObj.insert(QStringLiteral("savesDir"), savesDir);
     pathsObj.insert(QStringLiteral("useIsolatedPocSaves"), useIsolatedPocSaves);
+    pathsObj.insert(QStringLiteral("autoBackupSaves"), autoBackupSaves);
+    pathsObj.insert(QStringLiteral("recentRoms"), recentArr);
+
+    QJsonArray skipPatternsArr;
+    for (const QString& pat : skipBiosRomPatterns) {
+        if (!pat.trimmed().isEmpty()) {
+            skipPatternsArr.append(pat.trimmed());
+        }
+    }
+    QJsonObject biosObj;
+    biosObj.insert(QStringLiteral("useBios"), useBios);
+    biosObj.insert(QStringLiteral("skipBiosIntro"), skipBiosIntro);
+    biosObj.insert(QStringLiteral("skipBiosRomPatterns"), skipPatternsArr);
 
     QJsonObject speedObj;
     speedObj.insert(QStringLiteral("useCustomBaseFps"), useCustomBaseFps);
@@ -197,6 +273,7 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     obj.insert(QStringLiteral("showFpsCounter"), showFpsCounter);
     obj.insert(QStringLiteral("enableCheevos"), enableCheevos);
     obj.insert(QStringLiteral("hardcoreMode"), hardcoreMode);
+    obj.insert(QStringLiteral("bios"), biosObj);
     obj.insert(QStringLiteral("speed"), speedObj);
     obj.insert(QStringLiteral("input"), input.toJson());
     obj.insert(QStringLiteral("localPaths"), pathsObj);

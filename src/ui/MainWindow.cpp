@@ -7,12 +7,15 @@
 #include <QCloseEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -21,6 +24,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace rgba {
@@ -93,6 +97,8 @@ MainWindow::MainWindow(WindowHost* windowHost, QWidget* parent)
       m_lastRomDir(m_settings.romDir) {
     setupUi();
     setupMenus();
+    setAcceptDrops(true);
+    rebuildRecentUi();
 
     connect(m_session, &SessionController::stateChanged,
             this, &MainWindow::onSessionStateChanged);
@@ -153,7 +159,7 @@ void MainWindow::setupUi() {
     titleLabel->setAlignment(Qt::AlignCenter);
 
     auto* hintLabel = new QLabel(
-        QStringLiteral("Use Arquivo -> Abrir ROM (Ctrl+O) para iniciar um jogo de GBA."),
+        QStringLiteral("Use Arquivo → Abrir ROM (Ctrl+O) ou arraste um arquivo .gba para esta janela."),
         m_emptyPage);
     hintLabel->setAlignment(Qt::AlignCenter);
 
@@ -164,6 +170,12 @@ void MainWindow::setupUi() {
     emptyLayout->addWidget(titleLabel);
     emptyLayout->addWidget(hintLabel);
     emptyLayout->addWidget(openBtn, 0, Qt::AlignCenter);
+
+    m_recentButtonsLayout = new QVBoxLayout();
+    m_recentButtonsLayout->setAlignment(Qt::AlignCenter);
+    m_recentButtonsLayout->setSpacing(6);
+    emptyLayout->addSpacing(12);
+    emptyLayout->addLayout(m_recentButtonsLayout);
 
     m_gameHost = new AspectRatioHost(m_stack);
 
@@ -193,6 +205,8 @@ void MainWindow::setupMenus() {
     m_actionOpenRom = fileMenu->addAction(QStringLiteral("Abrir &ROM..."), this, &MainWindow::openRomDialog);
     m_actionOpenRom->setShortcut(QKeySequence::Open);
 
+    m_recentMenu = fileMenu->addMenu(QStringLiteral("Abrir &recentes"));
+
     m_actionCloseGame = fileMenu->addAction(QStringLiteral("&Fechar jogo"), this, &MainWindow::closeCurrentGame);
     m_actionCloseGame->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
 
@@ -213,6 +227,10 @@ void MainWindow::setupMenus() {
     m_actionReset->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     m_actionReset->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionReset);
+
+    m_actionReopenSession = emuMenu->addAction(
+        QStringLiteral("Reabrir &sessão"), this, &MainWindow::reopenCurrentSession);
+    m_actionReopenSession->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
 
     emuMenu->addSeparator();
     m_actionFastForward = emuMenu->addAction(
@@ -340,11 +358,107 @@ RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) co
     cfg.hardcoreMode = m_settings.hardcoreMode;
     cfg.cheevosUsername = m_settings.cheevosUsername;
     cfg.cheevosToken = m_settings.cheevosToken;
+
+    bool matchedBiosException = false;
+    cfg.mgbaSkipBios = m_settings.shouldSkipBiosForRom(romPath, &matchedBiosException);
+    cfg.biosExceptionApplied = matchedBiosException;
+    // Excecoes como Professor Oak Challenge exigem mgba_use_bios=ON + mgba_skip_bios=ON
+    cfg.mgbaUseBios = matchedBiosException ? true : m_settings.useBios;
+    cfg.autoBackupSaves = m_settings.autoBackupSaves;
+
     cfg.useCustomBaseFps = m_settings.useCustomBaseFps;
     cfg.targetBaseFps = m_settings.targetBaseFps;
     cfg.fastForwardLimitFps = m_settings.fastForwardLimitFps;
     cfg.input = m_settings.input;
     return cfg;
+}
+
+void MainWindow::rebuildRecentUi() {
+    if (m_recentMenu != nullptr) {
+        m_recentMenu->clear();
+        if (m_settings.recentRoms.isEmpty()) {
+            QAction* emptyAct = m_recentMenu->addAction(QStringLiteral("(Nenhum jogo recente)"));
+            emptyAct->setEnabled(false);
+        } else {
+            for (const QString& path : m_settings.recentRoms) {
+                const QFileInfo info(path);
+                QAction* act = m_recentMenu->addAction(info.fileName(), this, [this, path]() {
+                    openRomPath(path);
+                });
+                act->setToolTip(path);
+                act->setStatusTip(path);
+            }
+            m_recentMenu->addSeparator();
+            m_recentMenu->addAction(QStringLiteral("Limpar lista"), this, [this]() {
+                m_settings.clearRecentRoms();
+                m_settings.save();
+                rebuildRecentUi();
+            });
+        }
+    }
+
+    if (m_recentButtonsLayout != nullptr) {
+        while (QLayoutItem* item = m_recentButtonsLayout->takeAt(0)) {
+            if (QWidget* w = item->widget()) {
+                w->deleteLater();
+            }
+            delete item;
+        }
+
+        if (!m_settings.recentRoms.isEmpty()) {
+            auto* header = new QLabel(QStringLiteral("Recentes:"), m_emptyPage);
+            header->setAlignment(Qt::AlignCenter);
+            header->setStyleSheet(QStringLiteral("color: #9aa0a6; font-size: 11px;"));
+            m_recentButtonsLayout->addWidget(header);
+
+            const int shown = qMin(5, static_cast<int>(m_settings.recentRoms.size()));
+            for (int i = 0; i < shown; ++i) {
+                const QString path = m_settings.recentRoms[i];
+                auto* btn = new QPushButton(QFileInfo(path).completeBaseName(), m_emptyPage);
+                btn->setFlat(true);
+                btn->setToolTip(path);
+                btn->setCursor(Qt::PointingHandCursor);
+                btn->setStyleSheet(QStringLiteral("color: #61afef; text-decoration: underline; padding: 2px 8px;"));
+                connect(btn, &QPushButton::clicked, this, [this, path]() { openRomPath(path); });
+                m_recentButtonsLayout->addWidget(btn, 0, Qt::AlignCenter);
+            }
+        }
+    }
+}
+
+void MainWindow::openRomPath(const QString& romPath) {
+    QString validationErr;
+    if (!AppPaths::isValidRomFile(romPath, &validationErr)) {
+        QMessageBox::warning(this, QStringLiteral("ROM inválida — rGBA"), validationErr);
+        return;
+    }
+
+    const bool active = (m_session->state() != SessionState::Idle
+                         && m_session->state() != SessionState::Error);
+    if (active) {
+        const auto reply = QMessageBox::question(
+            this,
+            QStringLiteral("Trocar jogo"),
+            QStringLiteral("Há uma partida aberta. Deseja encerrar a sessão atual e abrir \"%1\"?")
+                .arg(QFileInfo(romPath).fileName()));
+        if (reply != QMessageBox::Yes) {
+            m_session->focusGame();
+            return;
+        }
+    }
+
+    m_lastRomDir = QFileInfo(romPath).absolutePath();
+    m_detectedGameTitle.clear();
+    m_settings.addRecentRom(romPath);
+    m_settings.save();
+    rebuildRecentUi();
+
+    const RetroArchSessionConfig cfg = buildSessionConfig(romPath);
+    if (active) {
+        m_session->restartSession(cfg, m_gameHost);
+    } else {
+        m_session->startSession(cfg, m_gameHost);
+    }
 }
 
 void MainWindow::openRomDialog() {
@@ -358,24 +472,7 @@ void MainWindow::openRomDialog() {
         return;
     }
 
-    if (m_session->state() != SessionState::Idle && m_session->state() != SessionState::Error) {
-        const auto reply = QMessageBox::question(
-            this,
-            QStringLiteral("Trocar jogo"),
-            QStringLiteral("Há uma partida aberta. Deseja encerrar a sessão atual e abrir outra ROM?"));
-        if (reply != QMessageBox::Yes) {
-            return;
-        }
-        m_lastRomDir = QFileInfo(romPath).absolutePath();
-        m_detectedGameTitle.clear();
-        m_session->restartSession(buildSessionConfig(romPath), m_gameHost);
-        return;
-    }
-
-    m_lastRomDir = QFileInfo(romPath).absolutePath();
-    m_detectedGameTitle.clear();
-
-    m_session->startSession(buildSessionConfig(romPath), m_gameHost);
+    openRomPath(romPath);
 }
 
 void MainWindow::closeCurrentGame() {
@@ -398,6 +495,22 @@ void MainWindow::resetGame() {
         m_session->resetGame();
     }
     m_session->focusGame();
+}
+
+void MainWindow::reopenCurrentSession() {
+    if (m_session->state() != SessionState::Running && m_session->state() != SessionState::Paused) {
+        return;
+    }
+    const auto reply = QMessageBox::question(
+        this,
+        QStringLiteral("Reabrir sessão"),
+        QStringLiteral("Deseja encerrar e reabrir o RetroArch com a ROM atual? "
+                       "(Certifique-se de ter salvo dentro do jogo.)"));
+    if (reply == QMessageBox::Yes) {
+        m_session->restartSession(buildSessionConfig(m_session->currentRomPath()), m_gameHost);
+    } else {
+        m_session->focusGame();
+    }
 }
 
 void MainWindow::toggleMute() {
@@ -494,6 +607,9 @@ void MainWindow::openSettingsDialog(int initialTab) {
                                       || (m_settings.fastForwardLimitFps != previous.fastForwardLimitFps);
         const bool engineOrAccountChanged = (m_settings.videoDriver != previous.videoDriver)
                                             || (m_settings.biosDir != previous.biosDir)
+                                            || (m_settings.useBios != previous.useBios)
+                                            || (m_settings.skipBiosIntro != previous.skipBiosIntro)
+                                            || (m_settings.skipBiosRomPatterns != previous.skipBiosRomPatterns)
                                             || (m_settings.effectiveSavesDir() != previous.effectiveSavesDir())
                                             || (m_settings.enableCheevos != previous.enableCheevos)
                                             || (m_settings.hardcoreMode != previous.hardcoreMode)
@@ -551,6 +667,15 @@ void MainWindow::showDiagnosticsDialog() {
                                                                       : AppPaths::findJoypadAutoconfigDir());
     summary += QStringLiteral("Porta UDP local (127.0.0.1): %1\n").arg(m_session->activeConfig().udpPort);
     summary += QStringLiteral("Pasta de saves efetiva: %1\n").arg(m_settings.effectiveSavesDir());
+    if (!m_session->lastBackupPath().isEmpty()) {
+        summary += QStringLiteral("Último backup de save: %1\n").arg(m_session->lastBackupPath());
+    }
+    summary += QStringLiteral("BIOS mGBA (use / skip): %1 / %2%3\n")
+                   .arg(m_session->activeConfig().mgbaUseBios ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                        m_session->activeConfig().mgbaSkipBios ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                        m_session->activeConfig().biosExceptionApplied
+                            ? QStringLiteral(" (exceção por jogo aplicada)")
+                            : QString());
     summary += QStringLiteral("Conta RetroAchievements: %1\n")
                    .arg(m_settings.hasCheevosCredentials() ? m_settings.cheevosUsername
                                                            : QStringLiteral("(não configurada)"));
@@ -678,6 +803,7 @@ void MainWindow::updateActionStates() {
     m_actionCloseGame->setEnabled(active || st == SessionState::Starting);
     m_actionPause->setEnabled(active);
     m_actionReset->setEnabled(active);
+    m_actionReopenSession->setEnabled(active);
     m_actionFastForward->setEnabled(active);
     m_actionRetroArchMenu->setEnabled(active);
 }
@@ -706,6 +832,30 @@ void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
         m_session->focusGame();
+    }
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!event->mimeData()->hasUrls()) {
+        return;
+    }
+    const QList<QUrl> urls = event->mimeData()->urls();
+    if (urls.size() == 1 && urls.first().isLocalFile()) {
+        if (AppPaths::isValidRomFile(urls.first().toLocalFile())) {
+            event->acceptProposedAction();
+        }
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    if (!event->mimeData()->hasUrls()) {
+        return;
+    }
+    const QList<QUrl> urls = event->mimeData()->urls();
+    if (urls.size() == 1 && urls.first().isLocalFile()) {
+        const QString filePath = urls.first().toLocalFile();
+        event->acceptProposedAction();
+        openRomPath(filePath);
     }
 }
 

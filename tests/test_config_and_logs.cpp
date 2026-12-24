@@ -193,6 +193,58 @@ private slots:
 #endif
     }
 
+    void testBiosExceptionRecentRomsAndCoreOptions() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        AppSettings s;
+        s.useBios = true;
+        s.skipBiosIntro = false;
+        s.skipBiosRomPatterns = {QStringLiteral("Professor Oak")};
+
+        bool matched = false;
+        QVERIFY(!s.shouldSkipBiosForRom(QStringLiteral("/roms/Pokémon FireRed (USA).gba"), &matched));
+        QVERIFY(!matched);
+
+        QVERIFY(s.shouldSkipBiosForRom(
+            QStringLiteral("/roms/Pokémon FireRed - Professor Oak Challenge.gba"), &matched));
+        QVERIFY(matched);
+
+        // Recentes: deduplica e coloca mais recente no topo
+        s.addRecentRom(QStringLiteral("/roms/A.gba"), 3);
+        s.addRecentRom(QStringLiteral("/roms/B.gba"), 3);
+        s.addRecentRom(QStringLiteral("/roms/A.gba"), 3);
+        QCOMPARE(s.recentRoms.size(), 2);
+        QVERIFY(s.recentRoms.first().endsWith(QStringLiteral("A.gba")));
+
+        QString err;
+        QVERIFY2(s.save(tempDir.path(), &err), qPrintable(err));
+        const AppSettings reloaded = AppSettings::load(tempDir.path());
+        QCOMPARE(reloaded.recentRoms.size(), 2);
+        QCOMPARE(reloaded.skipBiosRomPatterns, QStringList{QStringLiteral("Professor Oak")});
+
+        // Verifica gravacao de retroarch-core-options.cfg isolado
+        RetroArchSessionConfig cfg;
+        cfg.sessionDir = QDir(tempDir.path()).filePath(QStringLiteral("session"));
+        cfg.savesDir = QDir(tempDir.path()).filePath(QStringLiteral("saves"));
+        cfg.mgbaUseBios = true;
+        cfg.mgbaSkipBios = true;
+
+        QString cfgPath;
+        QVERIFY2(ConfigBuilder::writeSessionConfigFile(cfg, &cfgPath, &err), qPrintable(err));
+        const QString coreOptsPath = QDir(cfg.sessionDir).filePath(QStringLiteral("retroarch-core-options.cfg"));
+        const QString mgbaOptPath = QDir(cfg.sessionDir).filePath(QStringLiteral("config/mGBA/mGBA.opt"));
+        QVERIFY(QFile::exists(coreOptsPath));
+        QVERIFY(QFile::exists(mgbaOptPath));
+        QVERIFY(QDir(QDir(cfg.sessionDir).filePath(QStringLiteral("states"))).exists());
+
+        QFile coreOpts(coreOptsPath);
+        QVERIFY(coreOpts.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString coreOptsText = QString::fromUtf8(coreOpts.readAll());
+        QVERIFY(coreOptsText.contains(QStringLiteral("mgba_use_bios = \"ON\"")));
+        QVERIFY(coreOptsText.contains(QStringLiteral("mgba_skip_bios = \"ON\"")));
+    }
+
     void testUdpLoopbackCommandDelivery() {
         QUdpSocket server;
         QVERIFY(server.bind(QHostAddress::LocalHost, 0));

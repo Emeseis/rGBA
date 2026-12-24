@@ -46,6 +46,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgBool(QStringLiteral("config_save_on_exit"), false);
     out += cfgBool(QStringLiteral("auto_overrides_enable"), false);
     out += cfgBool(QStringLiteral("auto_remaps_enable"), false);
+    out += cfgBool(QStringLiteral("global_core_options"), true);
     out += cfgBool(QStringLiteral("history_list_enable"), false);
     out += cfgBool(QStringLiteral("sort_savefiles_enable"), false);
     out += cfgBool(QStringLiteral("sort_savefiles_by_content_enable"), false);
@@ -54,6 +55,8 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
         const QDir sDir(cfg.sessionDir);
         out += cfgLine(QStringLiteral("rgui_config_directory"),
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("config"))));
+        out += cfgLine(QStringLiteral("core_options_path"),
+                       QDir::toNativeSeparators(sDir.filePath(QStringLiteral("retroarch-core-options.cfg"))));
         out += cfgLine(QStringLiteral("savestate_directory"),
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("states"))));
         out += cfgLine(QStringLiteral("playlist_directory"),
@@ -181,6 +184,16 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     return out;
 }
 
+QString ConfigBuilder::renderMgbaCoreOptions(const RetroArchSessionConfig& cfg) {
+    QString out;
+    out += cfgLine(QStringLiteral("mgba_use_bios"),
+                   cfg.mgbaUseBios ? QStringLiteral("ON") : QStringLiteral("OFF"));
+    out += cfgLine(QStringLiteral("mgba_skip_bios"),
+                   cfg.mgbaSkipBios ? QStringLiteral("ON") : QStringLiteral("OFF"));
+    out += cfgLine(QStringLiteral("mgba_idle_optimization"), QStringLiteral("Remove Known"));
+    return out;
+}
+
 bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
                                            QString* outConfigPath,
                                            QString* errorReason) {
@@ -198,6 +211,11 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         }
         return false;
     }
+
+    // Garante que os subdiretorios isolados existam para o RetroArch nao ignora-los
+    dir.mkpath(QStringLiteral("config/mGBA"));
+    dir.mkpath(QStringLiteral("states"));
+    dir.mkpath(QStringLiteral("playlists"));
 
     if (!cfg.savesDir.isEmpty()) {
         QDir savesDir(cfg.savesDir);
@@ -231,6 +249,33 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
 
     // Restringe permissoes porque o arquivo de sessao pode conter cheevos_token
     QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+
+    // Grava opcoes isoladas do nucleo mGBA tanto em core_options_path quanto em config/mGBA/mGBA.opt
+    const QString coreOptsContent = renderMgbaCoreOptions(cfg);
+    const QStringList coreOptsTargets = {
+        dir.filePath(QStringLiteral("retroarch-core-options.cfg")),
+        dir.filePath(QStringLiteral("config/mGBA/mGBA.opt")),
+    };
+    for (const QString& targetPath : coreOptsTargets) {
+        QSaveFile coreOptsFile(targetPath);
+        if (!coreOptsFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            if (errorReason) {
+                *errorReason = QStringLiteral("Falha ao abrir arquivo de opcoes do nucleo mGBA: %1")
+                                   .arg(coreOptsFile.errorString());
+            }
+            return false;
+        }
+        QTextStream coreOptsStream(&coreOptsFile);
+        coreOptsStream << coreOptsContent;
+        coreOptsStream.flush();
+        if (!coreOptsFile.commit()) {
+            if (errorReason) {
+                *errorReason = QStringLiteral("Falha ao gravar opcoes do nucleo mGBA: %1")
+                                   .arg(coreOptsFile.errorString());
+            }
+            return false;
+        }
+    }
 
     if (outConfigPath) {
         *outConfigPath = filePath;

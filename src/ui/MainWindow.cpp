@@ -18,6 +18,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMoveEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -954,6 +955,21 @@ void MainWindow::changeEvent(QEvent* event) {
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
         m_session->focusGame();
     }
+}
+
+void MainWindow::moveEvent(QMoveEvent* event) {
+    // Under XWayland/KWin, dragging the title bar does not dismiss open QMenu popups automatically.
+    if (QWidget* popup = QApplication::activePopupWidget()) {
+        popup->close();
+    }
+    QMainWindow::moveEvent(event);
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    if (QWidget* popup = QApplication::activePopupWidget()) {
+        popup->close();
+    }
+    QMainWindow::resizeEvent(event);
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {

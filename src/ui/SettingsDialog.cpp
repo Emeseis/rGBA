@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFocusEvent>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -428,23 +429,38 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     });
     gamesForm->addRow(tr("GBA ROMs:"), makeBrowseRow(m_romDirEdit, romBrowse));
 
-    m_biosDirEdit = new QLineEdit(m_settings.biosDir, gamesGroup);
-    connect(m_biosDirEdit, &QLineEdit::textChanged, this, &SettingsDialog::refreshBiosStatus);
+    m_biosFileEdit = new QLineEdit(m_settings.biosFile, gamesGroup);
+    m_biosFileEdit->setPlaceholderText(tr("Optional (e.g. gba_bios.bin or open_gba_bios.bin)"));
+    connect(m_biosFileEdit, &QLineEdit::textChanged, this, &SettingsDialog::refreshBiosStatus);
     auto* biosBrowse = new QPushButton(tr("Browse..."), gamesGroup);
     connect(biosBrowse, &QPushButton::clicked, this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select BIOS directory"), m_biosDirEdit->text());
-        if (!dir.isEmpty()) {
-            m_biosDirEdit->setText(dir);
+        const QString current = m_biosFileEdit->text().trimmed();
+        const QString startDir = !current.isEmpty()
+                                     ? QFileInfo(current).absolutePath()
+                                     : m_romDirEdit->text().trimmed();
+        const QString file = QFileDialog::getOpenFileName(
+            this,
+            tr("Select GBA BIOS file"),
+            startDir,
+            tr("GBA BIOS (*.bin);;All files (*)"));
+        if (!file.isEmpty()) {
+            m_biosFileEdit->setText(file);
         }
     });
-    gamesForm->addRow(tr("BIOS directory:"), makeBrowseRow(m_biosDirEdit, biosBrowse));
+    auto* biosClear = new QPushButton(tr("Clear"), gamesGroup);
+    connect(biosClear, &QPushButton::clicked, m_biosFileEdit, &QLineEdit::clear);
+    auto* biosRow = new QHBoxLayout();
+    biosRow->setContentsMargins(0, 0, 0, 0);
+    biosRow->addWidget(m_biosFileEdit, 1);
+    biosRow->addWidget(biosBrowse);
+    biosRow->addWidget(biosClear);
+    gamesForm->addRow(tr("GBA BIOS file:"), biosRow);
 
     m_biosStatusLabel = makeResponsiveLabel(gamesGroup);
     gamesForm->addRow(QString(), m_biosStatusLabel);
 
     m_useBiosCheck = new QCheckBox(
-        tr("Use official GBA BIOS when available (mgba_use_bios)"), gamesGroup);
+        tr("Use GBA BIOS file when available (mgba_use_bios)"), gamesGroup);
     m_useBiosCheck->setChecked(m_settings.useBios);
     gamesForm->addRow(QString(), m_useBiosCheck);
 
@@ -459,7 +475,7 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     gamesForm->addRow(tr("BIOS skip exceptions:"), m_skipBiosPatternsEdit);
 
     m_isolatedSavesCheck = new QCheckBox(
-        tr("Use isolated test saves folder (uncheck to use your main .srm folder)"), gamesGroup);
+        tr("Use isolated test saves folder (for testing without touching your main .srm saves)"), gamesGroup);
     m_isolatedSavesCheck->setChecked(m_settings.useIsolatedPocSaves);
     connect(m_isolatedSavesCheck, &QCheckBox::toggled, this, &SettingsDialog::updateSavesInputState);
     gamesForm->addRow(QString(), m_isolatedSavesCheck);
@@ -570,7 +586,7 @@ QWidget* SettingsDialog::createAudioVideoPage() {
 
     m_defaultScaleCombo = new QComboBox(avGroup);
     m_defaultScaleCombo->addItem(tr("Automatic (5× if it fits, otherwise 3×)"), 0);
-    for (int scale = 1; scale <= 5; ++scale) {
+    for (int scale = 1; scale <= 8; ++scale) {
         m_defaultScaleCombo->addItem(
             QStringLiteral("%1× (%2 × %3)").arg(scale).arg(240 * scale).arg(160 * scale), scale);
     }
@@ -704,7 +720,7 @@ void SettingsDialog::applyUiToSettings() {
     m_settings.showFpsCounter = m_showFpsCounterCheck->isChecked();
 
     m_settings.romDir = m_romDirEdit->text().trimmed();
-    m_settings.biosDir = m_biosDirEdit->text().trimmed();
+    m_settings.biosFile = m_biosFileEdit->text().trimmed();
     m_settings.useBios = m_useBiosCheck->isChecked();
     m_settings.skipBiosIntro = m_skipBiosIntroCheck->isChecked();
     m_settings.skipBiosRomPatterns.clear();
@@ -814,8 +830,21 @@ void SettingsDialog::setAuthControlsBusy(bool busy) {
 
 void SettingsDialog::refreshBiosStatus() {
     QString msg;
-    const bool valid = AppSettings::verifyOfficialGbaBios(m_biosDirEdit->text().trimmed(), &msg);
-    m_biosStatusLabel->setStyleSheet(valid ? QStringLiteral("color: #4ec970;") : QString());
+    const auto status = AppSettings::inspectGbaBiosFile(m_biosFileEdit->text(), &msg);
+    switch (status) {
+        case AppSettings::BiosStatus::OfficialVerified:
+            m_biosStatusLabel->setStyleSheet(QStringLiteral("color: #4ec970;"));
+            break;
+        case AppSettings::BiosStatus::AlternativeValid:
+            m_biosStatusLabel->setStyleSheet(QStringLiteral("color: #61afef;"));
+            break;
+        case AppSettings::BiosStatus::Invalid:
+            m_biosStatusLabel->setStyleSheet(QStringLiteral("color: #e06c75;"));
+            break;
+        case AppSettings::BiosStatus::NotConfigured:
+            m_biosStatusLabel->setStyleSheet(QString());
+            break;
+    }
     m_biosStatusLabel->setText(msg);
 }
 

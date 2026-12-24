@@ -8,7 +8,7 @@ struct DetectedPaths {
     QString retroArchBinary;
     QString mgbaCorePath;
     QString defaultRomDir;
-    QString defaultBiosDir;
+    QString defaultBiosFile;
     QString defaultSavesDir;
     QString appConfigDir;
     QString isolatedRetroArchDir;
@@ -20,9 +20,11 @@ public:
 
     static QString findRetroArchBinary();
     static QString findMgbaCore();
+    static QString findDefaultBiosFile();
     static QString findJoypadAutoconfigDir();
     static QString findFpsLimiterLibrary();
     static QString appConfigDir();
+    static QString defaultUserSavesDir();
     static QString isolatedRetroArchDir();
     static QString isolatedPocSavesDir();
 

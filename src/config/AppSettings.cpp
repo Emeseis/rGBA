@@ -86,8 +86,11 @@ bool readJsonFile(const QString& path, QJsonObject* outObj) {
 } // namespace
 
 QString AppSettings::effectiveSavesDir() const {
-    if (useIsolatedPocSaves || savesDir.trimmed().isEmpty()) {
+    if (useIsolatedPocSaves) {
         return AppPaths::isolatedPocSavesDir();
+    }
+    if (savesDir.trimmed().isEmpty()) {
+        return AppPaths::defaultUserSavesDir();
     }
     return savesDir;
 }
@@ -136,7 +139,7 @@ AppSettings AppSettings::load(const QString& configDir) {
     settings.retroArchBinary = detected.retroArchBinary;
     settings.mgbaCorePath = detected.mgbaCorePath;
     settings.romDir = detected.defaultRomDir;
-    settings.biosDir = detected.defaultBiosDir;
+    settings.biosFile = detected.defaultBiosFile;
     settings.savesDir = detected.defaultSavesDir;
 
     const QDir dir(resolveConfigDir(configDir));
@@ -170,8 +173,8 @@ AppSettings AppSettings::load(const QString& configDir) {
         if (!drv.isEmpty()) {
             settings.videoDriver = drv;
         }
-        settings.defaultScale = qBound(0, obj.value(QStringLiteral("defaultScale")).toInt(0), 5);
-        settings.muteAudioOnStart = obj.value(QStringLiteral("muteAudioOnStart")).toBool(true);
+        settings.defaultScale = qBound(0, obj.value(QStringLiteral("defaultScale")).toInt(0), 8);
+        settings.muteAudioOnStart = obj.value(QStringLiteral("muteAudioOnStart")).toBool(false);
         settings.showFpsCounter = obj.value(QStringLiteral("showFpsCounter")).toBool(true);
         settings.enableCheevos = obj.value(QStringLiteral("enableCheevos")).toBool(true);
         settings.hardcoreMode = obj.value(QStringLiteral("hardcoreMode")).toBool(true);
@@ -213,9 +216,23 @@ AppSettings AppSettings::load(const QString& configDir) {
         loadIfValidOrKeep(pathsObj, QStringLiteral("retroArchBinary"), settings.retroArchBinary);
         loadIfValidOrKeep(pathsObj, QStringLiteral("mgbaCorePath"), settings.mgbaCorePath);
         loadIfValidOrKeep(pathsObj, QStringLiteral("romDir"), settings.romDir);
-        loadIfValidOrKeep(pathsObj, QStringLiteral("biosDir"), settings.biosDir);
+        if (pathsObj.contains(QStringLiteral("biosFile"))) {
+            settings.biosFile = pathsObj.value(QStringLiteral("biosFile")).toString().trimmed();
+        } else if (pathsObj.contains(QStringLiteral("biosDir"))) {
+            // Backward compatibility: migrate legacy biosDir setting to a BIOS file inside that folder
+            const QString legacyDir = pathsObj.value(QStringLiteral("biosDir")).toString().trimmed();
+            if (!legacyDir.isEmpty()) {
+                for (const QString& fname : {QStringLiteral("gba_bios.bin"), QStringLiteral("open_gba_bios.bin")}) {
+                    const QString candidate = QDir(legacyDir).filePath(fname);
+                    if (QFileInfo::exists(candidate)) {
+                        settings.biosFile = candidate;
+                        break;
+                    }
+                }
+            }
+        }
         loadIfValidOrKeep(pathsObj, QStringLiteral("savesDir"), settings.savesDir);
-        settings.useIsolatedPocSaves = pathsObj.value(QStringLiteral("useIsolatedPocSaves")).toBool(true);
+        settings.useIsolatedPocSaves = pathsObj.value(QStringLiteral("useIsolatedPocSaves")).toBool(false);
         settings.autoBackupSaves = pathsObj.value(QStringLiteral("autoBackupSaves")).toBool(true);
 
         settings.recentRoms.clear();
@@ -255,7 +272,7 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     pathsObj.insert(QStringLiteral("retroArchBinary"), retroArchBinary);
     pathsObj.insert(QStringLiteral("mgbaCorePath"), mgbaCorePath);
     pathsObj.insert(QStringLiteral("romDir"), romDir);
-    pathsObj.insert(QStringLiteral("biosDir"), biosDir);
+    pathsObj.insert(QStringLiteral("biosFile"), biosFile);
     pathsObj.insert(QStringLiteral("savesDir"), savesDir);
     pathsObj.insert(QStringLiteral("useIsolatedPocSaves"), useIsolatedPocSaves);
     pathsObj.insert(QStringLiteral("autoBackupSaves"), autoBackupSaves);
@@ -323,51 +340,53 @@ bool AppSettings::clearCredentials(const QString& configDir, QString* errorReaso
     return true;
 }
 
-bool AppSettings::verifyOfficialGbaBios(const QString& biosDir, QString* statusMessage) {
-    if (biosDir.trimmed().isEmpty()) {
+AppSettings::BiosStatus AppSettings::inspectGbaBiosFile(const QString& biosFilePath,
+                                                        QString* statusMessage) {
+    const QString trimmed = biosFilePath.trimmed();
+    if (trimmed.isEmpty()) {
         if (statusMessage) {
-            *statusMessage = trText("BIOS directory is not configured.");
+            *statusMessage = trText("No BIOS file selected (mGBA will use its built-in HLE BIOS).");
         }
-        return false;
+        return BiosStatus::NotConfigured;
     }
 
-    const QString biosFile = QDir(biosDir).filePath(QStringLiteral("gba_bios.bin"));
-    QFile file(biosFile);
-    if (!file.exists()) {
+    QFileInfo info(trimmed);
+    if (!info.exists() || !info.isFile()) {
         if (statusMessage) {
-            *statusMessage = trText("gba_bios.bin not found in this folder (mGBA will use its built-in BIOS).");
+            *statusMessage = trText("Selected BIOS file was not found.");
         }
-        return false;
+        return BiosStatus::Invalid;
     }
 
-    if (file.size() != kOfficialGbaBiosSize) {
+    if (info.size() != kOfficialGbaBiosSize) {
         if (statusMessage) {
-            *statusMessage = trText("gba_bios.bin found, but unexpected size (%1 bytes; expected 16,384).")
-                                 .arg(file.size());
+            *statusMessage = trText("Unexpected BIOS file size (%1 bytes; expected 16,384).")
+                                 .arg(info.size());
         }
-        return false;
+        return BiosStatus::Invalid;
     }
 
+    QFile file(trimmed);
     if (!file.open(QIODevice::ReadOnly)) {
         if (statusMessage) {
-            *statusMessage = trText("Could not read gba_bios.bin.");
+            *statusMessage = trText("Could not read selected BIOS file.");
         }
-        return false;
+        return BiosStatus::Invalid;
     }
 
     const QByteArray md5 = QCryptographicHash::hash(file.readAll(), QCryptographicHash::Md5).toHex();
     const QString md5Hex = QString::fromLatin1(md5).toLower();
-    if (md5Hex != kOfficialGbaBiosMd5) {
+    if (md5Hex == kOfficialGbaBiosMd5) {
         if (statusMessage) {
-            *statusMessage = trText("gba_bios.bin is 16,384 bytes, but has a different MD5 (%1).").arg(md5Hex);
+            *statusMessage = trText("Official GBA BIOS verified (16,384 bytes, valid MD5).");
         }
-        return false;
+        return BiosStatus::OfficialVerified;
     }
 
     if (statusMessage) {
-        *statusMessage = trText("Official GBA BIOS verified (16,384 bytes, valid MD5).");
+        *statusMessage = trText("Alternative GBA BIOS selected (16,384 bytes, MD5: %1).").arg(md5Hex);
     }
-    return true;
+    return BiosStatus::AlternativeValid;
 }
 
 } // namespace rgba

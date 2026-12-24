@@ -25,11 +25,11 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ## Highlights
 
-- **Single-Window Desktop Ergonomics (Linux X11 / XWayland):** Embeds the official RetroArch viewport directly inside a clean `3:2` Qt window with integer window scales (`1×`–`5×`), fullscreen (`F11` / `Alt+Enter`), drag-and-drop (`.gba`, `.zip`, `.7z`), recent ROMs, and CLI launch.
+- **Single-Window Desktop Ergonomics (Linux X11 / XWayland):** Embeds the official RetroArch viewport directly inside a clean `3:2` Qt window with integer window scales (`1×`–`8×`), fullscreen (`F11` / `Alt+Enter`), drag-and-drop (`.gba`, `.zip`, `.7z`), recent ROMs, and CLI launch.
 - **Official RetroAchievements Hardcore without RetroArch's UI:** Native token-based login in **Tools → Settings** (your password is never written to disk; tokens are stored with `0600` permissions) and live Hardcore confirmation in the status bar.
 - **Native Achievements & Subsets Panel (`F2`):** Non-modal viewer powered by `r=achievementsets` and read-only `r=unlocks` with Base Set / Subset switching, cached badges, live unlock updates, sorting, search, and combinable **Missable Only** + **Locked Only** toggles.
 - **Controls & Live Custom Target FPS:** Full keyboard remapping (including `Tab` and `Space`) with conflict detection, automatic physical gamepad autoconfig, and an optional built-in Linux GLX/EGL frame limiter (`librgba_fps_limiter.so`) that lets you set any custom base target FPS (updatable live!) while keeping `Space` / `Tab` free for unlimited fast-forward.
-- **BIOS & Save Safety:** Completely isolated RetroArch config & mGBA core options (never modifies your personal `retroarch.cfg`), official GBA BIOS MD5 verification, per-game BIOS intro skip patterns (e.g., *Professor Oak Challenge*), automatic rolling `.srm` backups (last 3 per game), and concurrent save lock protection (`QLockFile`).
+- **BIOS & Save Safety:** Completely isolated RetroArch config & mGBA core options (never modifies your personal `retroarch.cfg`), specific GBA BIOS `.bin` file selection with automatic session staging and official MD5 verification (supporting official or alternative BIOS files like `open_gba_bios.bin`), per-game BIOS intro skip patterns (e.g., *Professor Oak Challenge*), automatic rolling `.srm` backups (last 3 per game), and concurrent save lock protection (`QLockFile`).
 - **Automatic Localization:** Detects your OS language (`English` / `Português (Brasil)`) automatically via `QLocale::system()`, allows manual override in Settings, and syncs RetroArch's in-game notification language (`user_language`).
 
 ---

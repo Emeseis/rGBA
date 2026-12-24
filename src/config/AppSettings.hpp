@@ -13,8 +13,8 @@ struct AppSettings {
     // Transferable preferences
     QString language = QStringLiteral("auto"); // "auto", "en", "pt_BR"
     QString videoDriver;
-    int defaultScale = 0; // 0 = automatic (5x if it fits, otherwise 3x), 1..5 = fixed
-    bool muteAudioOnStart = true;
+    int defaultScale = 0; // 0 = automatic (5x if it fits, otherwise 3x), 1..8 = fixed
+    bool muteAudioOnStart = false;
     bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;
@@ -41,9 +41,9 @@ struct AppSettings {
     QString retroArchBinary;
     QString mgbaCorePath;
     QString romDir;
-    QString biosDir;
+    QString biosFile;
     QString savesDir;
-    bool useIsolatedPocSaves = true;
+    bool useIsolatedPocSaves = false;
     bool autoBackupSaves = true;
     QStringList recentRoms;
 
@@ -65,8 +65,15 @@ struct AppSettings {
     bool save(const QString& configDir = QString(), QString* errorReason = nullptr) const;
     bool clearCredentials(const QString& configDir = QString(), QString* errorReason = nullptr);
 
-    // Checks whether official gba_bios.bin (16,384 bytes, known MD5) exists in biosDir
-    static bool verifyOfficialGbaBios(const QString& biosDir, QString* statusMessage = nullptr);
+    enum class BiosStatus {
+        NotConfigured,
+        OfficialVerified,
+        AlternativeValid,
+        Invalid,
+    };
+
+    // Inspects a specific GBA BIOS file (size and official MD5 check)
+    static BiosStatus inspectGbaBiosFile(const QString& biosFilePath, QString* statusMessage = nullptr);
 };
 
 } // namespace rgba

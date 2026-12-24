@@ -124,7 +124,7 @@ private:
 
     // Paths & BIOS tab
     QLineEdit* m_romDirEdit = nullptr;
-    QLineEdit* m_biosDirEdit = nullptr;
+    QLineEdit* m_biosFileEdit = nullptr;
     QLabel* m_biosStatusLabel = nullptr;
     QCheckBox* m_useBiosCheck = nullptr;
     QCheckBox* m_skipBiosIntroCheck = nullptr;

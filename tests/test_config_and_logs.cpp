@@ -32,7 +32,6 @@ private slots:
         cfg.corePath = QStringLiteral("/usr/lib64/libretro/mgba_libretro.so");
         cfg.romPath = QDir(specialDir).filePath(QStringLiteral("Pokémon FireRed (USA) [Rev 1].gba"));
         cfg.sessionDir = QDir(specialDir).filePath(QStringLiteral("sessao isolada"));
-        cfg.biosDir = QDir(specialDir).filePath(QStringLiteral("BIOS"));
         cfg.savesDir = QDir(specialDir).filePath(QStringLiteral("Saves"));
         cfg.videoDriver = QStringLiteral("glcore");
         cfg.udpPort = 56123;
@@ -129,15 +128,15 @@ private slots:
 
         AppSettings s;
         s.videoDriver = QStringLiteral("vulkan");
-        s.defaultScale = 4;
-        s.muteAudioOnStart = false;
+        s.defaultScale = 8;
+        s.muteAudioOnStart = true;
         s.cheevosUsername = QStringLiteral("PlayerOne");
         s.cheevosToken = QStringLiteral("secret_session_token");
 
         QString err;
         QVERIFY2(s.save(tempDir.path(), &err), qPrintable(err));
 
-        // settings.json NAO pode conter o token secreto
+        // settings.json must never contain the secret token
         QFile settingsFile(QDir(tempDir.path()).filePath(QStringLiteral("settings.json")));
         QVERIFY(settingsFile.open(QIODevice::ReadOnly));
         const QString settingsText = QString::fromUtf8(settingsFile.readAll());
@@ -145,8 +144,8 @@ private slots:
 
         const AppSettings loaded = AppSettings::load(tempDir.path());
         QCOMPARE(loaded.videoDriver, QStringLiteral("vulkan"));
-        QCOMPARE(loaded.defaultScale, 4);
-        QCOMPARE(loaded.muteAudioOnStart, false);
+        QCOMPARE(loaded.defaultScale, 8);
+        QCOMPARE(loaded.muteAudioOnStart, true);
         QCOMPARE(loaded.cheevosUsername, QStringLiteral("PlayerOne"));
         QCOMPARE(loaded.cheevosToken, QStringLiteral("secret_session_token"));
 
@@ -164,20 +163,20 @@ private slots:
         QCOMPARE(InputConfig::qtKeyToRetroArchName(Qt::Key_Backspace), QStringLiteral("backspace"));
         QVERIFY(InputConfig::isReservedHostKey(QStringLiteral("f11")));
 
-        // Cria conflito proposital entre Botao A e Botao B
+        // Create an intentional conflict between Button A and Button B
         input.setKey(InputAction::ButtonB, QStringLiteral("z"));
         const auto conflicts = input.findConflicts();
         QCOMPARE(conflicts.size(), 1);
         QVERIFY(conflicts.contains(QStringLiteral("z")));
 
-        // Restaura sem conflito e testa roundtrip JSON
+        // Resolve conflict and test JSON round-trip
         input.setKey(InputAction::ButtonB, QStringLiteral("k"));
         input.gamepadIndex = 2;
         const InputConfig restored = InputConfig::fromJson(input.toJson());
         QCOMPARE(restored.keyFor(InputAction::ButtonB), QStringLiteral("k"));
         QCOMPARE(restored.gamepadIndex, 2);
 
-        // Testa ConfigBuilder com FPS alvo personalizado (152 FPS) + avanco rapido ilimitado
+        // Test ConfigBuilder with custom target FPS (152 FPS) + unlimited fast-forward
         RetroArchSessionConfig cfg;
         cfg.videoDriver = QStringLiteral("vulkan");
         cfg.useCustomBaseFps = true;
@@ -217,7 +216,7 @@ private slots:
             QStringLiteral("/roms/Pokémon FireRed - Professor Oak Challenge.gba"), &matched));
         QVERIFY(matched);
 
-        // Recentes: deduplica e coloca mais recente no topo
+        // Recent ROMs: deduplicate and move latest to top
         s.addRecentRom(QStringLiteral("/roms/A.gba"), 3);
         s.addRecentRom(QStringLiteral("/roms/B.gba"), 3);
         s.addRecentRom(QStringLiteral("/roms/A.gba"), 3);
@@ -230,10 +229,26 @@ private slots:
         QCOMPARE(reloaded.recentRoms.size(), 2);
         QCOMPARE(reloaded.skipBiosRomPatterns, QStringList{QStringLiteral("Professor Oak")});
 
-        // Verifica gravacao de retroarch-core-options.cfg isolado
+        // Verify isolated retroarch-core-options.cfg and custom BIOS file staging
+        const QString altBiosPath = QDir(tempDir.path()).filePath(QStringLiteral("open_gba_bios.bin"));
+        {
+            QFile altBios(altBiosPath);
+            QVERIFY(altBios.open(QIODevice::WriteOnly));
+            altBios.write(QByteArray(16384, 'B'));
+            altBios.close();
+        }
+        QString biosMsg;
+        QCOMPARE(AppSettings::inspectGbaBiosFile(QString(), &biosMsg),
+                 AppSettings::BiosStatus::NotConfigured);
+        QCOMPARE(AppSettings::inspectGbaBiosFile(QDir(tempDir.path()).filePath(QStringLiteral("missing.bin")), &biosMsg),
+                 AppSettings::BiosStatus::Invalid);
+        QCOMPARE(AppSettings::inspectGbaBiosFile(altBiosPath, &biosMsg),
+                 AppSettings::BiosStatus::AlternativeValid);
+
         RetroArchSessionConfig cfg;
         cfg.sessionDir = QDir(tempDir.path()).filePath(QStringLiteral("session"));
         cfg.savesDir = QDir(tempDir.path()).filePath(QStringLiteral("saves"));
+        cfg.biosFile = altBiosPath;
         cfg.mgbaUseBios = true;
         cfg.mgbaSkipBios = true;
 
@@ -241,15 +256,27 @@ private slots:
         QVERIFY2(ConfigBuilder::writeSessionConfigFile(cfg, &cfgPath, &err), qPrintable(err));
         const QString coreOptsPath = QDir(cfg.sessionDir).filePath(QStringLiteral("retroarch-core-options.cfg"));
         const QString mgbaOptPath = QDir(cfg.sessionDir).filePath(QStringLiteral("config/mGBA/mGBA.opt"));
+        const QString stagedBiosPath = QDir(cfg.sessionDir).filePath(QStringLiteral("system/gba_bios.bin"));
         QVERIFY(QFile::exists(coreOptsPath));
         QVERIFY(QFile::exists(mgbaOptPath));
+        QVERIFY(QFile::exists(stagedBiosPath));
+        QCOMPARE(QFileInfo(stagedBiosPath).size(), 16384);
         QVERIFY(QDir(QDir(cfg.sessionDir).filePath(QStringLiteral("states"))).exists());
+
+        QFile cfgFile(cfgPath);
+        QVERIFY(cfgFile.open(QIODevice::ReadOnly | QIODevice::Text));
+        QVERIFY(QString::fromUtf8(cfgFile.readAll()).contains(QStringLiteral("system_directory = \"")));
 
         QFile coreOpts(coreOptsPath);
         QVERIFY(coreOpts.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString coreOptsText = QString::fromUtf8(coreOpts.readAll());
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_use_bios = \"ON\"")));
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_skip_bios = \"ON\"")));
+
+        // Disabling BIOS must remove any previously staged gba_bios.bin
+        cfg.mgbaUseBios = false;
+        QVERIFY2(ConfigBuilder::writeSessionConfigFile(cfg, &cfgPath, &err), qPrintable(err));
+        QVERIFY(!QFile::exists(stagedBiosPath));
     }
 
     void testMultisetAndLegacyAchievementsParsing() {
@@ -308,7 +335,7 @@ private slots:
         QCOMPARE(parsed.gameId, 515);
         QCOMPARE(parsed.sets.size(), 2);
         QCOMPARE(parsed.sets[0].title, QStringLiteral("Base Set"));
-        QCOMPARE(parsed.sets[0].achievements.size(), 1); // Flags==5 ignorada
+        QCOMPARE(parsed.sets[0].achievements.size(), 1); // Flags==5 ignored
         QCOMPARE(parsed.sets[1].title, QStringLiteral("Professor Oak Challenge"));
         QCOMPARE(parsed.sets[1].type, QStringLiteral("specialty"));
         QCOMPARE(parsed.totalAchievements(), 2);

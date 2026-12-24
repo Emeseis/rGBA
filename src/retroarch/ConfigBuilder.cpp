@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QTextStream>
 
@@ -67,6 +68,8 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("states"))));
         out += cfgLine(QStringLiteral("playlist_directory"),
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("playlists"))));
+        out += cfgLine(QStringLiteral("system_directory"),
+                       QDir::toNativeSeparators(sDir.filePath(QStringLiteral("system"))));
     }
 
     // Frame pacing and base emulation speed
@@ -180,9 +183,6 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     }
 
     // Session directories
-    if (!cfg.biosDir.isEmpty()) {
-        out += cfgLine(QStringLiteral("system_directory"), QDir::toNativeSeparators(cfg.biosDir));
-    }
     if (!cfg.savesDir.isEmpty()) {
         out += cfgLine(QStringLiteral("savefile_directory"), QDir::toNativeSeparators(cfg.savesDir));
     }
@@ -222,6 +222,27 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
     dir.mkpath(QStringLiteral("config/mGBA"));
     dir.mkpath(QStringLiteral("states"));
     dir.mkpath(QStringLiteral("playlists"));
+    dir.mkpath(QStringLiteral("system"));
+
+    // Stage the selected GBA BIOS file as <sessionDir>/system/gba_bios.bin (mGBA's expected filename)
+    const QString stagedBiosPath = dir.filePath(QStringLiteral("system/gba_bios.bin"));
+    if (QFile::exists(stagedBiosPath)) {
+        QFile::setPermissions(stagedBiosPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QFile::remove(stagedBiosPath);
+    }
+    const QString trimmedBios = cfg.biosFile.trimmed();
+    if (cfg.mgbaUseBios && !trimmedBios.isEmpty()) {
+        const QFileInfo biosInfo(trimmedBios);
+        if (biosInfo.exists() && biosInfo.isFile()) {
+            if (!QFile::copy(trimmedBios, stagedBiosPath)) {
+                if (errorReason) {
+                    *errorReason = trCfg("Failed to stage GBA BIOS file: %1").arg(trimmedBios);
+                }
+                return false;
+            }
+            QFile::setPermissions(stagedBiosPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        }
+    }
 
     if (!cfg.savesDir.isEmpty()) {
         QDir savesDir(cfg.savesDir);

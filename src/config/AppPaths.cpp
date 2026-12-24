@@ -44,9 +44,12 @@ QString AppPaths::findRetroArchBinary() {
     }
 
 #ifdef Q_OS_WIN
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     const QStringList candidates = {
         QStringLiteral("C:/RetroArch-Win64/retroarch.exe"),
+        QStringLiteral("C:/Program Files/RetroArch/retroarch.exe"),
         QDir::homePath() + QStringLiteral("/RetroArch-Win64/retroarch.exe"),
+        appData + QStringLiteral("/RetroArch/retroarch.exe"),
     };
 #else
     const QStringList candidates = {
@@ -59,9 +62,12 @@ QString AppPaths::findRetroArchBinary() {
 
 QString AppPaths::findMgbaCore() {
 #ifdef Q_OS_WIN
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     const QStringList candidates = {
         QStringLiteral("C:/RetroArch-Win64/cores/mgba_libretro.dll"),
+        QStringLiteral("C:/Program Files/RetroArch/cores/mgba_libretro.dll"),
         QDir::homePath() + QStringLiteral("/RetroArch-Win64/cores/mgba_libretro.dll"),
+        appData + QStringLiteral("/RetroArch/cores/mgba_libretro.dll"),
     };
 #else
     const QString home = QDir::homePath();
@@ -75,11 +81,39 @@ QString AppPaths::findMgbaCore() {
     return firstExistingFile(candidates);
 }
 
+QString AppPaths::findDefaultBiosFile() {
+    const QString home = QDir::homePath();
+#ifdef Q_OS_WIN
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    const QStringList candidates = {
+        home + QStringLiteral("/Jogos/BIOS/gba_bios.bin"),
+        home + QStringLiteral("/Games/BIOS/gba_bios.bin"),
+        QStringLiteral("C:/RetroArch-Win64/system/gba_bios.bin"),
+        QStringLiteral("C:/Program Files/RetroArch/system/gba_bios.bin"),
+        appData + QStringLiteral("/RetroArch/system/gba_bios.bin"),
+        home + QStringLiteral("/Jogos/BIOS/open_gba_bios.bin"),
+        home + QStringLiteral("/Games/BIOS/open_gba_bios.bin"),
+    };
+#else
+    const QStringList candidates = {
+        home + QStringLiteral("/Jogos/BIOS/gba_bios.bin"),
+        home + QStringLiteral("/Games/BIOS/gba_bios.bin"),
+        home + QStringLiteral("/.config/retroarch/system/gba_bios.bin"),
+        home + QStringLiteral("/Jogos/BIOS/open_gba_bios.bin"),
+        home + QStringLiteral("/Games/BIOS/open_gba_bios.bin"),
+    };
+#endif
+    return firstExistingFile(candidates);
+}
+
 QString AppPaths::findJoypadAutoconfigDir() {
 #ifdef Q_OS_WIN
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     const QStringList candidates = {
         QStringLiteral("C:/RetroArch-Win64/autoconfig"),
+        QStringLiteral("C:/Program Files/RetroArch/autoconfig"),
         QDir::homePath() + QStringLiteral("/RetroArch-Win64/autoconfig"),
+        appData + QStringLiteral("/RetroArch/autoconfig"),
     };
 #else
     const QString home = QDir::homePath();
@@ -114,6 +148,22 @@ QString AppPaths::appConfigDir() {
     return base;
 }
 
+QString AppPaths::defaultUserSavesDir() {
+    const QString home = QDir::homePath();
+    const QString existing = firstExistingDir({
+        home + QStringLiteral("/Jogos/Saves/GBA"),
+        home + QStringLiteral("/Games/Saves/GBA"),
+    });
+    if (!existing.isEmpty()) {
+        return existing;
+    }
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (!dataDir.isEmpty()) {
+        return QDir(dataDir).filePath(QStringLiteral("saves"));
+    }
+    return QDir(appConfigDir()).filePath(QStringLiteral("saves"));
+}
+
 QString AppPaths::isolatedRetroArchDir() {
     return QDir(appConfigDir()).filePath(QStringLiteral("retroarch"));
 }
@@ -135,14 +185,8 @@ DetectedPaths AppPaths::detect() {
         home + QStringLiteral("/Games/ROMs/GBA"),
         home,
     });
-    paths.defaultBiosDir = firstExistingDir({
-        home + QStringLiteral("/Jogos/BIOS"),
-        home + QStringLiteral("/Games/BIOS"),
-    });
-    paths.defaultSavesDir = firstExistingDir({
-        home + QStringLiteral("/Jogos/Saves/GBA"),
-        home + QStringLiteral("/Games/Saves/GBA"),
-    });
+    paths.defaultBiosFile = findDefaultBiosFile();
+    paths.defaultSavesDir = defaultUserSavesDir();
 
     return paths;
 }

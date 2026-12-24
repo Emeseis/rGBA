@@ -13,13 +13,13 @@ struct RetroArchSessionConfig {
     QString corePath;
     QString romPath;
     QString sessionDir;
-    QString biosDir;
+    QString biosFile;
     QString savesDir;
     QString joypadAutoconfigDir;
     QString videoDriver = QStringLiteral("glcore");
     quint16 udpPort = 55355;
     int retroArchLanguage = 0; // 0 = English, 7 = Portuguese (Brazil)
-    bool muteAudio = true;
+    bool muteAudio = false;
     bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;

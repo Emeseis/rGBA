@@ -129,7 +129,7 @@ MainWindow::MainWindow(WindowHost* windowHost, QWidget* parent)
     updateActionStates();
     updateWindowTitle();
 
-    if (m_settings.defaultScale >= 1 && m_settings.defaultScale <= 5) {
+    if (m_settings.defaultScale >= 1 && m_settings.defaultScale <= 8) {
         applyScaleMultiplier(m_settings.defaultScale);
     } else {
         // Automatic: prefer 5x (1200x800) if it fits comfortably on screen; otherwise 3x (720x480)
@@ -257,7 +257,7 @@ void MainWindow::setupMenus() {
     connect(avMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
     QMenu* scaleMenu = avMenu->addMenu(tr("Window Scale"));
-    for (int scale = 1; scale <= 5; ++scale) {
+    for (int scale = 1; scale <= 8; ++scale) {
         const QString label = QStringLiteral("%1× (%2 × %3)")
                                   .arg(scale)
                                   .arg(240 * scale)
@@ -367,7 +367,7 @@ RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) co
     cfg.corePath = m_settings.mgbaCorePath;
     cfg.romPath = romPath;
     cfg.sessionDir = AppPaths::isolatedRetroArchDir();
-    cfg.biosDir = m_settings.biosDir;
+    cfg.biosFile = m_settings.biosFile;
     cfg.savesDir = m_settings.effectiveSavesDir();
     cfg.joypadAutoconfigDir = AppPaths::findJoypadAutoconfigDir();
     cfg.videoDriver = m_settings.videoDriver;
@@ -451,6 +451,30 @@ void MainWindow::openRomPath(const QString& romPath) {
     QString validationErr;
     if (!AppPaths::isValidRomFile(romPath, &validationErr)) {
         QMessageBox::warning(this, tr("Invalid ROM — rGBA"), validationErr);
+        return;
+    }
+
+    const bool hasRetroArch = !m_settings.retroArchBinary.isEmpty()
+                              && QFileInfo(m_settings.retroArchBinary).isFile();
+    const bool hasCore = !m_settings.mgbaCorePath.isEmpty()
+                         && QFileInfo(m_settings.mgbaCorePath).isFile();
+    if (!hasRetroArch || !hasCore) {
+        QStringList missing;
+        if (!hasRetroArch) {
+            missing.append(QStringLiteral("• RetroArch"));
+        }
+        if (!hasCore) {
+            missing.append(tr("• mGBA Libretro core (mgba_libretro)"));
+        }
+        const auto reply = QMessageBox::question(
+            this,
+            tr("Engine setup required — rGBA"),
+            tr("rGBA could not find the following required component(s):\n\n%1\n\n"
+               "Open Paths & BIOS settings to locate them now?")
+                .arg(missing.join(QLatin1Char('\n'))));
+        if (reply == QMessageBox::Yes) {
+            openSettingsDialog(SettingsDialog::TabPathsAndBios);
+        }
         return;
     }
 
@@ -669,7 +693,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
         const bool speedModeChanged = (m_settings.useCustomBaseFps != previous.useCustomBaseFps)
                                       || (m_settings.fastForwardLimitFps != previous.fastForwardLimitFps);
         const bool engineOrAccountChanged = (m_settings.videoDriver != previous.videoDriver)
-                                            || (m_settings.biosDir != previous.biosDir)
+                                            || (m_settings.biosFile != previous.biosFile)
                                             || (m_settings.useBios != previous.useBios)
                                             || (m_settings.skipBiosIntro != previous.skipBiosIntro)
                                             || (m_settings.skipBiosRomPatterns != previous.skipBiosRomPatterns)
@@ -735,6 +759,9 @@ void MainWindow::showDiagnosticsDialog() {
     if (!m_session->lastBackupPath().isEmpty()) {
         summary += tr("Latest save backup: %1\n").arg(m_session->lastBackupPath());
     }
+    summary += tr("GBA BIOS file: %1\n")
+                   .arg(m_settings.biosFile.isEmpty() ? tr("(built-in HLE)")
+                                                      : m_settings.biosFile);
     summary += tr("mGBA BIOS (use / skip): %1 / %2%3\n")
                    .arg(m_session->activeConfig().mgbaUseBios ? QStringLiteral("ON") : QStringLiteral("OFF"),
                         m_session->activeConfig().mgbaSkipBios ? QStringLiteral("ON") : QStringLiteral("OFF"),

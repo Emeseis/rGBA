@@ -88,24 +88,7 @@ jobs:
         run: cmake --build --preset windows-release
 
       - name: Run tests (CTest)
-        run: ctest --preset windows-release
-
-      - name: Package portable Windows x64 ZIP
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist\rGBA-windows-x64 | Out-Null
-          Copy-Item build\windows-release\rGBA.exe dist\rGBA-windows-x64\
-          windeployqt --no-translations --no-opengl-sw dist\rGBA-windows-x64\rGBA.exe
-          Compress-Archive -Path dist\rGBA-windows-x64\* -DestinationPath rGBA-windows-x64.zip -Force
-          (Get-FileHash rGBA-windows-x64.zip -Algorithm SHA256).Hash + "  rGBA-windows-x64.zip" | Out-File -Encoding ascii rGBA-windows-x64.zip.sha256
-
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: rGBA-windows-x64
-          path: |
-            rGBA-windows-x64.zip
-            rGBA-windows-x64.zip.sha256
+        run: ctest --preset windows-release --output-on-failure
 
   release:
     name: Publish GitHub Release (tags v*)
@@ -115,13 +98,50 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download artifacts
+      - name: Download Linux release artifact
         uses: actions/download-artifact@v4
         with:
+          name: rGBA-linux-x64
           path: artifacts
-          merge-multiple: true
 
-      - name: Attach packages to Release
+      - name: Publish Release with installation guide
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
+          body: |
+            ## Linux x64 Installation
+
+            > **Note:** Native Windows window embedding is still WIP (compiled in CI only). This release provides the **Linux x64** package.
+
+            ### 1. Runtime requirements
+            rGBA uses your system's official **RetroArch** (`1.22+` recommended for official RetroAchievements Multiset/Subsets) and **mGBA Libretro core**, plus the **Qt 6** runtime (`>= 6.8`) on X11/XWayland:
+
+            - **Fedora:**
+              ```bash
+              sudo dnf install retroarch libretro-mgba qt6-qtbase
+              ```
+            - **Debian / Ubuntu:**
+              ```bash
+              sudo apt install retroarch libretro-mgba libqt6widgets6 libqt6network6
+              ```
+            - **Arch Linux:**
+              ```bash
+              sudo pacman -S retroarch libretro-mgba qt6-base
+              ```
+
+            ### 2. Install (or update)
+            Download `rGBA-linux-x64.tar.gz` from the assets below, then run:
+            ```bash
+            tar -xzf rGBA-linux-x64.tar.gz
+            cd rGBA-linux-x64
+            ./install.sh
+            ```
+            This installs `rGBA` into `~/.local/opt/rgba/` and registers **Games → rGBA** in your application menu. Updating over an existing installation preserves your settings (`~/.config/rGBA/`) and `.srm` saves.
+
+            ### 3. Uninstall
+            ```bash
+            ~/.local/opt/rgba/uninstall.sh
+            ```
+
+            ---
           files: artifacts/*

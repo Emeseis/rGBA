@@ -53,8 +53,35 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ## Requirements (Linux)
 
-- **Runtime:** `retroarch` + `mgba_libretro.so`, Qt 6 runtime (`qt6-qtbase`), X11/XWayland
-- **Build:** CMake `>= 3.24`, Ninja, GCC/Clang with C++20, `qt6-qtbase-devel`, `libX11-devel`, `libxcb-devel`
+- **Runtime:** `retroarch` (`1.22+` recommended for official RetroAchievements Multiset/Subsets) + `mgba_libretro.so`, Qt 6 runtime (`>= 6.8`), X11/XWayland
+  - **Fedora:** `sudo dnf install retroarch libretro-mgba qt6-qtbase`
+  - **Debian / Ubuntu:** `sudo apt install retroarch libretro-mgba libqt6widgets6 libqt6network6`
+  - **Arch Linux:** `sudo pacman -S retroarch libretro-mgba qt6-base`
+- **Build (only if compiling from source):** CMake `>= 3.24`, Ninja, GCC/Clang with C++20, `qt6-qtbase-devel`, `libX11-devel`, `libxcb-devel`
+
+---
+
+## Installing from GitHub Releases (Linux x64)
+
+Download `rGBA-linux-x64.tar.gz` from the latest GitHub Release, extract it, and run the installer (no compiler or CMake required):
+
+```bash
+tar -xzf rGBA-linux-x64.tar.gz
+cd rGBA-linux-x64
+./install.sh
+```
+
+This installs `rGBA` and `librgba_fps_limiter.so` into `~/.local/opt/rgba/`, installs the vector icon, and adds **Games → rGBA** to your desktop launcher. Running `./install.sh` from a newer release updates `rGBA` in place without touching your settings (`~/.config/rGBA/`) or `.srm` saves.
+
+To remove `rGBA` later (leaving ROMs, saves, `~/.config/rGBA/`, and RetroArch untouched):
+
+```bash
+~/.local/opt/rgba/uninstall.sh
+```
+
+---
+
+## Building from Source (Linux)
 
 On Fedora:
 
@@ -62,9 +89,7 @@ On Fedora:
 sudo dnf install cmake ninja-build qt6-qtbase-devel libX11-devel libxcb-devel
 ```
 
----
-
-## Building & Testing
+Configure, build, and run tests:
 
 ```bash
 cmake --preset linux-release
@@ -72,26 +97,10 @@ cmake --build --preset linux-release
 ctest --preset linux-release
 ```
 
-Run directly from the build directory:
+Run directly from the build directory, or install locally from source via `./packaging/linux/install.sh`:
 
 ```bash
 ./build/linux-release/rGBA
-```
-
----
-
-## Local Installation (Linux / KDE Plasma)
-
-Installs `rGBA` and `librgba_fps_limiter.so` into `~/.local/opt/rgba/`, installs the vector icon, and adds **Games → rGBA** to your desktop launcher:
-
-```bash
-./packaging/linux/install.sh
-```
-
-To remove only `rGBA` (leaving your ROMs, saves, `~/.config/rGBA/`, and RetroArch untouched):
-
-```bash
-~/.local/opt/rgba/uninstall.sh
 ```
 
 ---

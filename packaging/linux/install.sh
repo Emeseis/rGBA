@@ -64,3 +64,37 @@ fi
 
 echo "[rGBA] Installation complete! Launch from your application menu: Games -> rGBA"
 echo "[rGBA] To uninstall later: ${INSTALL_DIR}/uninstall.sh"
+
+# Friendly runtime dependency check (non-fatal; custom paths can also be set in Settings)
+MISSING_DEPS=()
+if ! command -v retroarch >/dev/null 2>&1; then
+    MISSING_DEPS+=("retroarch")
+fi
+
+FOUND_MGBA_CORE=0
+for core_path in \
+    "/usr/lib64/libretro/mgba_libretro.so" \
+    "/usr/lib/libretro/mgba_libretro.so" \
+    "/usr/lib/x86_64-linux-gnu/libretro/mgba_libretro.so" \
+    "${HOME}/.config/retroarch/cores/mgba_libretro.so"; do
+    if [[ -f "${core_path}" ]]; then
+        FOUND_MGBA_CORE=1
+        break
+    fi
+done
+if [[ "${FOUND_MGBA_CORE}" -eq 0 ]]; then
+    MISSING_DEPS+=("mgba_libretro.so (libretro-mgba)")
+fi
+
+if [[ "${#MISSING_DEPS[@]}" -gt 0 ]]; then
+    echo ""
+    echo "[rGBA] Warning: the following runtime requirement(s) were not found in default paths:"
+    for dep in "${MISSING_DEPS[@]}"; do
+        echo "  - ${dep}"
+    done
+    echo "[rGBA] Install them with your package manager before opening a ROM, e.g.:"
+    echo "  Fedora:        sudo dnf install retroarch libretro-mgba qt6-qtbase"
+    echo "  Debian/Ubuntu: sudo apt install retroarch libretro-mgba libqt6widgets6 libqt6network6"
+    echo "  Arch Linux:    sudo pacman -S retroarch libretro-mgba qt6-base"
+    echo "[rGBA] Or point to custom paths inside rGBA: Tools -> Settings -> Paths & BIOS."
+fi

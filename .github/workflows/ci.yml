@@ -34,7 +34,9 @@ jobs:
         run: cmake --build --preset linux-release
 
       - name: Run tests (CTest)
-        run: ctest --preset linux-release
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --preset linux-release --output-on-failure
 
       - name: Package Linux tarball
         run: |
@@ -88,6 +90,8 @@ jobs:
         run: cmake --build --preset windows-release
 
       - name: Run tests (CTest)
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: ctest --preset windows-release --output-on-failure
 
   release:

@@ -36,7 +36,7 @@ bool JsonTranslator::loadFromJson(const QByteArray& jsonBytes) {
 
     const QJsonObject obj = doc.object();
     m_entries.reserve(obj.size());
-    for (auto it = obj.cbegin(); it != obj.cend(); ++it) {
+    for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
         if (it.value().isString()) {
             m_entries.insert(it.key(), it.value().toString());
         }

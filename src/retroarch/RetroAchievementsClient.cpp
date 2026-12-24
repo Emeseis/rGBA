@@ -82,7 +82,7 @@ QList<AchievementItem> parseAchievementsContainer(const QJsonValue& value, int s
         }
     } else if (value.isObject()) {
         const QJsonObject map = value.toObject();
-        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+        for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
             if (!it.value().isObject()) {
                 continue;
             }

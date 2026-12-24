@@ -203,6 +203,7 @@ void X11WindowHost::installShortcutGrabs(unsigned long windowId) {
         {XK_p, ControlMask},
         {XK_r, ControlMask},
         {XK_o, ControlMask},
+        {XK_F2, 0},
         {XK_F1, 0},
     };
     // Cobre combinacoes com CapsLock (LockMask) e NumLock (Mod2Mask)
@@ -269,6 +270,8 @@ void X11WindowHost::processX11Events() {
             emit hostShortcutTriggered(HostShortcut::ResetGame);
         } else if ((sym == XK_o || sym == XK_O) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::OpenRom);
+        } else if (sym == XK_F2 && mods == 0) {
+            emit hostShortcutTriggered(HostShortcut::OpenAchievements);
         } else if (sym == XK_F1 && mods == 0) {
             emit hostShortcutTriggered(HostShortcut::ToggleRetroArchMenu);
         }

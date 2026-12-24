@@ -256,7 +256,7 @@ QString InputConfig::displayNameForRetroArchKey(const QString& raKey) {
 
 bool InputConfig::isReservedHostKey(const QString& raKey) {
     const QString k = raKey.trimmed().toLower();
-    return k == QStringLiteral("f1") || k == QStringLiteral("f11");
+    return k == QStringLiteral("f1") || k == QStringLiteral("f2") || k == QStringLiteral("f11");
 }
 
 QString InputConfig::keyFor(InputAction action) const {

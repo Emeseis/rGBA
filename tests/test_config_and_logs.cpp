@@ -3,6 +3,7 @@
 #include "retroarch/ConfigBuilder.hpp"
 #include "retroarch/LogParser.hpp"
 #include "retroarch/RetroAchievementsAuth.hpp"
+#include "retroarch/RetroAchievementsClient.hpp"
 #include "retroarch/UdpCommandClient.hpp"
 
 #include <QDir>
@@ -78,7 +79,9 @@ private slots:
 
         auto res2 = parser.feedLine(
             QStringLiteral("[INFO] [RCHEEVOS] Identified game: 668 \"Pokémon Emerald Version\" (605b89b67018abcea91e693a4dd25be3)"));
+        QCOMPARE(res2.detectedGameId, 668);
         QCOMPARE(res2.detectedGameTitle, QStringLiteral("Pokémon Emerald Version"));
+        QCOMPARE(res2.detectedRomHash, QStringLiteral("605b89b67018abcea91e693a4dd25be3"));
 
         auto res3 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Game 668 loaded, hardcore enabled"));
         QVERIFY(res3.cheevosStateChanged);
@@ -86,6 +89,9 @@ private slots:
 
         auto res4 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Você desbloqueou 126 de 197 conquistas"));
         QCOMPARE(res4.achievementSummary, QStringLiteral("126/197 conquistas"));
+
+        auto res5 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Awarding achievement 77123"));
+        QCOMPARE(res5.unlockedAchievementId, 77123);
 
         // Nao deve dar falso positivo em "hardcore not active"
         LogParser parser2;
@@ -243,6 +249,76 @@ private slots:
         const QString coreOptsText = QString::fromUtf8(coreOpts.readAll());
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_use_bios = \"ON\"")));
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_skip_bios = \"ON\"")));
+    }
+
+    void testMultisetAndLegacyAchievementsParsing() {
+        const QByteArray multisetJson = R"({
+            "Success": true,
+            "GameId": 515,
+            "Title": "Pokémon FireRed Version",
+            "ImageIconUrl": "/Images/066123.png",
+            "Sets": [
+                {
+                    "GameId": 515,
+                    "AchievementSetId": 100,
+                    "Title": "Base Set",
+                    "Type": "core",
+                    "Achievements": [
+                        {
+                            "ID": 1001,
+                            "Title": "Boulder Badge",
+                            "Description": "Defeat Brock",
+                            "Points": 5,
+                            "BadgeName": "11111",
+                            "Type": "progression",
+                            "Flags": 3
+                        },
+                        {
+                            "ID": 1002,
+                            "Title": "Unofficial Test",
+                            "Description": "Ignored",
+                            "Points": 1,
+                            "Flags": 5
+                        }
+                    ]
+                },
+                {
+                    "GameId": 28505,
+                    "AchievementSetId": 200,
+                    "Title": "Professor Oak Challenge",
+                    "Type": "specialty",
+                    "Achievements": [
+                        {
+                            "ID": 2001,
+                            "Title": "Pre-Brock Dex",
+                            "Description": "Catch all available Pokemon before Brock",
+                            "Points": 25,
+                            "BadgeName": "22222",
+                            "Type": "missable",
+                            "Flags": 3
+                        }
+                    ]
+                }
+            ]
+        })";
+
+        const auto parsed = RetroAchievementsClient::parseAchievementSetsResponse(multisetJson);
+        QVERIFY(parsed.success);
+        QCOMPARE(parsed.gameId, 515);
+        QCOMPARE(parsed.sets.size(), 2);
+        QCOMPARE(parsed.sets[0].title, QStringLiteral("Base Set"));
+        QCOMPARE(parsed.sets[0].achievements.size(), 1); // Flags==5 ignorada
+        QCOMPARE(parsed.sets[1].title, QStringLiteral("Professor Oak Challenge"));
+        QCOMPARE(parsed.sets[1].type, QStringLiteral("specialty"));
+        QCOMPARE(parsed.totalAchievements(), 2);
+        QCOMPARE(parsed.totalPoints(), 30);
+
+        bool unlocksOk = false;
+        const QSet<int> unlocks = RetroAchievementsClient::parseUnlocksResponse(
+            R"({"Success":true,"UserUnlocks":[1001,2001]})", &unlocksOk);
+        QVERIFY(unlocksOk);
+        QVERIFY(unlocks.contains(1001));
+        QVERIFY(unlocks.contains(2001));
     }
 
     void testUdpLoopbackCommandDelivery() {

@@ -14,6 +14,7 @@ enum class HostShortcut {
     TogglePause,
     ResetGame,
     OpenRom,
+    OpenAchievements,
     ToggleRetroArchMenu,
 };
 

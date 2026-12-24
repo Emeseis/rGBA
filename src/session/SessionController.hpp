@@ -53,6 +53,9 @@ public:
 
     SessionState state() const { return m_state; }
     CheevosState cheevosState() const { return m_logParser.cheevosState(); }
+    int detectedGameId() const { return m_logParser.detectedGameId(); }
+    QString detectedRomHash() const { return m_logParser.detectedRomHash(); }
+    QString detectedGameTitle() const { return m_logParser.detectedGameTitle(); }
     const RetroArchSessionConfig& activeConfig() const { return m_activeConfig; }
     QString currentRomPath() const { return m_activeConfig.romPath; }
     QString lastError() const { return m_lastError; }
@@ -76,6 +79,8 @@ signals:
     void stateChanged(rgba::SessionState state);
     void cheevosStateChanged(rgba::CheevosState state);
     void gameTitleDetected(const QString& title);
+    void gameIdentified(int gameId, const QString& romHash, const QString& title);
+    void achievementUnlocked(int achievementId);
     void achievementSummaryDetected(const QString& summary);
     void gameWidgetReady(QWidget* widget);
     void gameWidgetCleared();

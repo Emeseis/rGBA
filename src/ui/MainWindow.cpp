@@ -1,4 +1,5 @@
 #include "ui/MainWindow.hpp"
+#include "ui/AchievementsDialog.hpp"
 #include "ui/SettingsDialog.hpp"
 
 #include <QAction>
@@ -106,6 +107,10 @@ MainWindow::MainWindow(WindowHost* windowHost, QWidget* parent)
             this, &MainWindow::onCheevosStateChanged);
     connect(m_session, &SessionController::gameTitleDetected,
             this, &MainWindow::onGameTitleDetected);
+    connect(m_session, &SessionController::gameIdentified,
+            this, &MainWindow::onGameIdentified);
+    connect(m_session, &SessionController::achievementUnlocked,
+            this, &MainWindow::onAchievementUnlocked);
     connect(m_session, &SessionController::achievementSummaryDetected,
             this, &MainWindow::onAchievementSummaryDetected);
     connect(m_session, &SessionController::gameWidgetReady,
@@ -323,13 +328,20 @@ void MainWindow::setupMenus() {
     QMenu* achMenu = menuBar()->addMenu(QStringLiteral("&Conquistas"));
     connect(achMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
+    m_actionShowAchievements = achMenu->addAction(
+        QStringLiteral("&Ver conquistas e subsets do jogo..."),
+        this, &MainWindow::openAchievementsDialog);
+    m_actionShowAchievements->setShortcut(QKeySequence(Qt::Key_F2));
+    m_actionShowAchievements->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(m_actionShowAchievements);
+
     achMenu->addAction(
         QStringLiteral("&Configurar conta RetroAchievements..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabRetroAchievements); });
     achMenu->addSeparator();
 
     m_actionRetroArchMenu = achMenu->addAction(
-        QStringLiteral("Abrir menu do RetroArch (Conquistas)"),
+        QStringLiteral("Abrir menu interno do RetroArch"),
         this, &MainWindow::openRetroArchMenu);
     m_actionRetroArchMenu->setShortcut(QKeySequence(Qt::Key_F1));
 
@@ -527,6 +539,41 @@ void MainWindow::openRetroArchMenu() {
     m_session->toggleRetroArchMenu();
 }
 
+void MainWindow::openAchievementsDialog() {
+    if (!m_settings.hasCheevosCredentials()) {
+        const auto reply = QMessageBox::question(
+            this,
+            QStringLiteral("Conta RetroAchievements não configurada"),
+            QStringLiteral("Conecte sua conta do RetroAchievements para ver as conquistas e subsets.\n\n"
+                           "Deseja abrir a configuração da conta agora?"));
+        if (reply == QMessageBox::Yes) {
+            openSettingsDialog(SettingsDialog::TabRetroAchievements);
+        }
+        return;
+    }
+
+    if (m_achievementsDialog == nullptr) {
+        m_achievementsDialog = new AchievementsDialog(this);
+        connect(m_achievementsDialog, &QDialog::finished, this, [this]() {
+            m_session->focusGame();
+        });
+    }
+
+    const QString fallbackTitle = !m_detectedGameTitle.isEmpty()
+                                      ? m_detectedGameTitle
+                                      : QFileInfo(m_session->currentRomPath()).completeBaseName();
+    m_achievementsDialog->setSessionContext(
+        m_settings.cheevosUsername,
+        m_settings.cheevosToken,
+        m_session->detectedRomHash(),
+        m_session->detectedGameId(),
+        fallbackTitle,
+        m_session->cheevosState());
+    m_achievementsDialog->show();
+    m_achievementsDialog->raise();
+    m_achievementsDialog->activateWindow();
+}
+
 void MainWindow::toggleFullscreenMode() {
     if (m_fullscreenToggleTimer.isValid() && m_fullscreenToggleTimer.elapsed() < 150) {
         return;
@@ -715,13 +762,34 @@ void MainWindow::onSessionStateChanged(SessionState state) {
     updateWindowTitle();
 }
 
-void MainWindow::onCheevosStateChanged(CheevosState /*state*/) {
+void MainWindow::onCheevosStateChanged(CheevosState state) {
     updateCheevosStatusBar();
+    if (m_achievementsDialog != nullptr) {
+        m_achievementsDialog->setCheevosState(state);
+    }
 }
 
 void MainWindow::onGameTitleDetected(const QString& title) {
     m_detectedGameTitle = title;
     updateWindowTitle();
+}
+
+void MainWindow::onGameIdentified(int gameId, const QString& romHash, const QString& title) {
+    if (m_achievementsDialog != nullptr && m_achievementsDialog->isVisible()) {
+        m_achievementsDialog->setSessionContext(
+            m_settings.cheevosUsername,
+            m_settings.cheevosToken,
+            romHash,
+            gameId,
+            title,
+            m_session->cheevosState());
+    }
+}
+
+void MainWindow::onAchievementUnlocked(int achievementId) {
+    if (m_achievementsDialog != nullptr) {
+        m_achievementsDialog->markAchievementUnlocked(achievementId);
+    }
 }
 
 void MainWindow::onAchievementSummaryDetected(const QString& summary) {
@@ -788,6 +856,9 @@ void MainWindow::onHostShortcutTriggered(HostShortcut shortcut) {
     case HostShortcut::OpenRom:
         openRomDialog();
         break;
+    case HostShortcut::OpenAchievements:
+        openAchievementsDialog();
+        break;
     case HostShortcut::ToggleRetroArchMenu:
         openRetroArchMenu();
         break;
@@ -805,6 +876,7 @@ void MainWindow::updateActionStates() {
     m_actionReset->setEnabled(active);
     m_actionReopenSession->setEnabled(active);
     m_actionFastForward->setEnabled(active);
+    m_actionShowAchievements->setEnabled(active);
     m_actionRetroArchMenu->setEnabled(active);
 }
 

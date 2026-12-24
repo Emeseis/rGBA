@@ -359,12 +359,22 @@ void SessionController::onAttachFailed(const QString& reason) {
 }
 
 void SessionController::onProcessOutput(const QString& line) {
+    const int prevGameId = m_logParser.detectedGameId();
+    const QString prevHash = m_logParser.detectedRomHash();
+
     const LogParseResult res = m_logParser.feedLine(line);
     if (res.cheevosStateChanged) {
         emit cheevosStateChanged(res.cheevosState);
     }
     if (!res.detectedGameTitle.isEmpty()) {
         emit gameTitleDetected(res.detectedGameTitle);
+    }
+    if ((res.detectedGameId > 0 && res.detectedGameId != prevGameId)
+        || (!res.detectedRomHash.isEmpty() && res.detectedRomHash != prevHash && res.detectedGameId > 0)) {
+        emit gameIdentified(res.detectedGameId, res.detectedRomHash, res.detectedGameTitle);
+    }
+    if (res.unlockedAchievementId > 0) {
+        emit achievementUnlocked(res.unlockedAchievementId);
     }
     if (!res.achievementSummary.isEmpty()) {
         emit achievementSummaryDetected(res.achievementSummary);

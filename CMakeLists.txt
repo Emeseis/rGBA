@@ -36,11 +36,15 @@ add_library(rgba_core STATIC
     src/retroarch/LogParser.cpp
     src/retroarch/RetroAchievementsAuth.hpp
     src/retroarch/RetroAchievementsAuth.cpp
+    src/retroarch/RetroAchievementsClient.hpp
+    src/retroarch/RetroAchievementsClient.cpp
     src/retroarch/UdpCommandClient.hpp
     src/retroarch/UdpCommandClient.cpp
     src/session/SessionState.hpp
     src/session/SessionController.hpp
     src/session/SessionController.cpp
+    src/ui/AchievementsDialog.hpp
+    src/ui/AchievementsDialog.cpp
     src/ui/MainWindow.hpp
     src/ui/MainWindow.cpp
     src/ui/SettingsDialog.hpp

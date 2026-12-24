@@ -21,6 +21,8 @@ QString LogParser::sanitizeLine(const QString& line) {
 
 void LogParser::reset() {
     m_cheevosState = CheevosState::Unknown;
+    m_gameId = 0;
+    m_romHash.clear();
     m_gameTitle.clear();
     m_achievementSummary.clear();
     m_recentLogs.clear();
@@ -30,6 +32,8 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
     LogParseResult result;
     result.sanitizedLine = sanitizeLine(rawLine.trimmed());
     result.cheevosState = m_cheevosState;
+    result.detectedGameId = m_gameId;
+    result.detectedRomHash = m_romHash;
     result.detectedGameTitle = m_gameTitle;
     result.achievementSummary = m_achievementSummary;
 
@@ -49,24 +53,63 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
 
     CheevosState nextState = m_cheevosState;
 
-    // 1) "[RCHEEVOS] Identified game: 668 "Pokémon Emerald Version" (hash)"
+    // Hash MD5 da ROM: "[RCHEEVOS] Generated hash 074c2b4a321ae345d9f42cff9a2531ab"
+    static const QRegularExpression hashRegex(
+        QStringLiteral("\\[RCHEEVOS\\].*?(?:Generated hash|Fetching data for hash)\\s+([0-9a-fA-F]{32})"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto mHash = hashRegex.match(result.sanitizedLine);
+    if (mHash.hasMatch()) {
+        m_romHash = mHash.captured(1).toLower();
+        result.detectedRomHash = m_romHash;
+    }
+
+    // 1) "[RCHEEVOS] Identified game: 668 "Pokémon Emerald Version" (605b89b67018abcea91e693a4dd25be3)"
     static const QRegularExpression identifiedQuotedRegex(
-        QStringLiteral("\\[RCHEEVOS\\].*?Identified game:\\s*\\d+\\s+\"([^\"]+)\""),
+        QStringLiteral("\\[RCHEEVOS\\].*?Identified game:\\s*(\\d+)\\s+\"([^\"]+)\"(?:\\s*\\(([0-9a-fA-F]{32})\\))?"),
         QRegularExpression::CaseInsensitiveOption);
     // 2) Fallback: "[RCHEEVOS]: Game 515 loaded: Pokemon - FireRed Version"
     static const QRegularExpression loadedColonRegex(
-        QStringLiteral("\\[RCHEEVOS\\].*?Game\\s+\\d+\\s+loaded:\\s*(.+)$"),
+        QStringLiteral("\\[RCHEEVOS\\].*?Game\\s+(\\d+)\\s+loaded:\\s*(.+)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    // 3) Fallback Game ID: "[RCHEEVOS] Starting session for game 668"
+    static const QRegularExpression gameIdOnlyRegex(
+        QStringLiteral("\\[RCHEEVOS\\].*?(?:Starting session for game|Game)\\s+(\\d+)\\b"),
         QRegularExpression::CaseInsensitiveOption);
 
     const auto mQuoted = identifiedQuotedRegex.match(result.sanitizedLine);
     if (mQuoted.hasMatch()) {
-        m_gameTitle = mQuoted.captured(1).trimmed();
+        m_gameId = mQuoted.captured(1).toInt();
+        m_gameTitle = mQuoted.captured(2).trimmed();
+        if (!mQuoted.captured(3).isEmpty()) {
+            m_romHash = mQuoted.captured(3).toLower();
+        }
+        result.detectedGameId = m_gameId;
         result.detectedGameTitle = m_gameTitle;
+        result.detectedRomHash = m_romHash;
     } else {
         const auto mLoaded = loadedColonRegex.match(result.sanitizedLine);
         if (mLoaded.hasMatch()) {
-            m_gameTitle = mLoaded.captured(1).trimmed();
+            m_gameId = mLoaded.captured(1).toInt();
+            m_gameTitle = mLoaded.captured(2).trimmed();
+            result.detectedGameId = m_gameId;
             result.detectedGameTitle = m_gameTitle;
+        } else if (m_gameId == 0) {
+            const auto mId = gameIdOnlyRegex.match(result.sanitizedLine);
+            if (mId.hasMatch()) {
+                m_gameId = mId.captured(1).toInt();
+                result.detectedGameId = m_gameId;
+            }
+        }
+    }
+
+    // Desbloqueio ao vivo: "[RCHEEVOS] Awarding achievement 12345" ou "Achievement 12345 unlocked"
+    static const QRegularExpression unlockRegex(
+        QStringLiteral("\\[RCHEEVOS\\].*?(?:Awarding achievement|Achievement)\\s+(\\d+)(?:\\s+unlocked|\\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (lower.contains(QStringLiteral("award")) || lower.contains(QStringLiteral("unlocked"))) {
+        const auto mUnlock = unlockRegex.match(result.sanitizedLine);
+        if (mUnlock.hasMatch()) {
+            result.unlockedAchievementId = mUnlock.captured(1).toInt();
         }
     }
 

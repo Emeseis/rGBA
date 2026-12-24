@@ -21,6 +21,8 @@ class QWidget;
 
 namespace rgba {
 
+class AchievementsDialog;
+
 class AspectRatioHost final : public QWidget {
     Q_OBJECT
 
@@ -69,6 +71,7 @@ private slots:
     void toggleMute();
     void toggleFastForward();
     void openRetroArchMenu();
+    void openAchievementsDialog();
     void toggleFullscreenMode();
     void applyScaleMultiplier(int scale);
     void openSettingsDialog(int initialTab = 0);
@@ -78,6 +81,8 @@ private slots:
     void onSessionStateChanged(rgba::SessionState state);
     void onCheevosStateChanged(rgba::CheevosState state);
     void onGameTitleDetected(const QString& title);
+    void onGameIdentified(int gameId, const QString& romHash, const QString& title);
+    void onAchievementUnlocked(int achievementId);
     void onAchievementSummaryDetected(const QString& summary);
     void onGameWidgetReady(QWidget* widget);
     void onGameWidgetCleared();
@@ -115,8 +120,10 @@ private:
     QAction* m_actionMute = nullptr;
     QAction* m_actionShowFps = nullptr;
     QAction* m_actionFullscreen = nullptr;
+    QAction* m_actionShowAchievements = nullptr;
     QAction* m_actionRetroArchMenu = nullptr;
     QActionGroup* m_videoDriverGroup = nullptr;
+    QPointer<AchievementsDialog> m_achievementsDialog;
 
     QString m_detectedGameTitle;
     QString m_achievementSummary;

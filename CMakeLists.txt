@@ -14,6 +14,11 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
+if(MSVC)
+    # Ensure all targets (including tests) treat UTF-8 source files consistently on Windows
+    add_compile_options(/utf-8)
+endif()
+
 option(RGBA_BUILD_TESTS "Build automated CTest unit tests" ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
@@ -66,7 +71,7 @@ target_link_libraries(rgba_core PUBLIC
 )
 
 if(MSVC)
-    target_compile_options(rgba_core PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(rgba_core PRIVATE /W4 /permissive-)
 else()
     target_compile_options(rgba_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -115,7 +120,7 @@ target_link_libraries(rGBA PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(rGBA PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(rGBA PRIVATE /W4 /permissive-)
 else()
     target_compile_options(rGBA PRIVATE -Wall -Wextra -Wpedantic)
 endif()

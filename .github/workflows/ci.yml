@@ -36,7 +36,7 @@ jobs:
       - name: Run tests (CTest)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --preset linux-release --output-on-failure
+        run: ctest --preset linux-release --output-on-failure -V
 
       - name: Package Linux tarball
         run: |
@@ -92,7 +92,7 @@ jobs:
       - name: Run tests (CTest)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --preset windows-release --output-on-failure
+        run: ctest --preset windows-release --output-on-failure -V
 
   release:
     name: Publish GitHub Release (tags v*)

@@ -5,7 +5,7 @@ target_link_libraries(test_config_and_logs PRIVATE
     rgba_core
     Qt6::Test
 )
-add_test(NAME test_config_and_logs COMMAND test_config_and_logs)
+add_test(NAME test_config_and_logs COMMAND test_config_and_logs -o -,txt)
 set_tests_properties(test_config_and_logs PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
@@ -18,7 +18,7 @@ target_link_libraries(test_session_controller PRIVATE
     rgba_core
     Qt6::Test
 )
-add_test(NAME test_session_controller COMMAND test_session_controller)
+add_test(NAME test_session_controller COMMAND test_session_controller -o -,txt)
 set_tests_properties(test_session_controller PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )

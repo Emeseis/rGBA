@@ -140,6 +140,7 @@ private slots:
         QFile settingsFile(QDir(tempDir.path()).filePath(QStringLiteral("settings.json")));
         QVERIFY(settingsFile.open(QIODevice::ReadOnly));
         const QString settingsText = QString::fromUtf8(settingsFile.readAll());
+        settingsFile.close();
         QVERIFY(!settingsText.contains(QStringLiteral("secret_session_token")));
 
         const AppSettings loaded = AppSettings::load(tempDir.path());
@@ -266,10 +267,12 @@ private slots:
         QFile cfgFile(cfgPath);
         QVERIFY(cfgFile.open(QIODevice::ReadOnly | QIODevice::Text));
         QVERIFY(QString::fromUtf8(cfgFile.readAll()).contains(QStringLiteral("system_directory = \"")));
+        cfgFile.close();
 
         QFile coreOpts(coreOptsPath);
         QVERIFY(coreOpts.open(QIODevice::ReadOnly | QIODevice::Text));
         const QString coreOptsText = QString::fromUtf8(coreOpts.readAll());
+        coreOpts.close();
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_use_bios = \"ON\"")));
         QVERIFY(coreOptsText.contains(QStringLiteral("mgba_skip_bios = \"ON\"")));
 

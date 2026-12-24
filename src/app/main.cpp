@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QByteArray>
 #include <QFileInfo>
+#include <QIcon>
 #include <QTimer>
 
 int main(int argc, char* argv[]) {
@@ -22,6 +23,10 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("rGBA"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/rgba.png")));
+#if defined(Q_OS_LINUX)
+    app.setDesktopFileName(QStringLiteral("rgba"));
+#endif
 
 #if defined(Q_OS_LINUX)
     rgba::X11WindowHost windowHost;

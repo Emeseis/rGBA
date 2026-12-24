@@ -214,10 +214,14 @@ void MainWindow::setupMenus() {
 
     m_actionCloseGame = fileMenu->addAction(QStringLiteral("&Fechar jogo"), this, &MainWindow::closeCurrentGame);
     m_actionCloseGame->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    m_actionCloseGame->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(m_actionCloseGame);
 
     fileMenu->addSeparator();
     QAction* quitAction = fileMenu->addAction(QStringLiteral("&Sair"), this, &QWidget::close);
     quitAction->setShortcut(QKeySequence::Quit);
+    quitAction->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(quitAction);
 
     // Emulacao
     QMenu* emuMenu = menuBar()->addMenu(QStringLiteral("&Emulação"));
@@ -236,6 +240,8 @@ void MainWindow::setupMenus() {
     m_actionReopenSession = emuMenu->addAction(
         QStringLiteral("Reabrir &sessão"), this, &MainWindow::reopenCurrentSession);
     m_actionReopenSession->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
+    m_actionReopenSession->setShortcutContext(Qt::ApplicationShortcut);
+    addAction(m_actionReopenSession);
 
     emuMenu->addSeparator();
     m_actionFastForward = emuMenu->addAction(
@@ -760,6 +766,11 @@ void MainWindow::onSessionStateChanged(SessionState state) {
     m_statusLabel->setText(sessionStateLabel(state));
     updateActionStates();
     updateWindowTitle();
+
+    if (m_closingAfterStop && (state == SessionState::Idle || state == SessionState::Error)) {
+        m_closingAfterStop = false;
+        QTimer::singleShot(0, this, &QWidget::close);
+    }
 }
 
 void MainWindow::onCheevosStateChanged(CheevosState state) {
@@ -853,6 +864,15 @@ void MainWindow::onHostShortcutTriggered(HostShortcut shortcut) {
     case HostShortcut::ResetGame:
         resetGame();
         break;
+    case HostShortcut::ReopenSession:
+        reopenCurrentSession();
+        break;
+    case HostShortcut::CloseGame:
+        closeCurrentGame();
+        break;
+    case HostShortcut::QuitApp:
+        close();
+        break;
     case HostShortcut::OpenRom:
         openRomDialog();
         break;
@@ -894,9 +914,27 @@ void MainWindow::updateWindowTitle() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (m_session->state() != SessionState::Idle && m_session->state() != SessionState::Error) {
-        m_session->stopSession();
+    if (m_achievementsDialog != nullptr) {
+        m_achievementsDialog->close();
     }
+
+    const SessionState st = m_session->state();
+    if (st != SessionState::Idle && st != SessionState::Error) {
+        if (!m_closingAfterStop) {
+            m_closingAfterStop = true;
+            m_session->stopSession();
+            // Garantia de fechamento caso o processo filho demore a responder
+            QTimer::singleShot(4500, this, [this]() {
+                if (m_closingAfterStop) {
+                    m_closingAfterStop = false;
+                    close();
+                }
+            });
+        }
+        event->ignore();
+        return;
+    }
+
     QMainWindow::closeEvent(event);
 }
 

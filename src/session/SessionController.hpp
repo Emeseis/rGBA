@@ -35,6 +35,7 @@ public:
     virtual qint64 processId() const = 0;
     virtual void terminateProcess() = 0;
     virtual void killProcess() = 0;
+    virtual bool waitForFinished(int msecs) { Q_UNUSED(msecs); return true; }
     virtual QString errorString() const = 0;
 
 signals:

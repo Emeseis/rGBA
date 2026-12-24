@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=rGBA
+GenericName=Emulador de Game Boy Advance
+Comment=Frontend desktop estilo mGBA com suporte a RetroAchievements Hardcore
+Exec=@RGBA_EXEC@ %f
+Icon=rgba
+Terminal=false
+Categories=Game;Emulator;
+MimeType=application/x-gba-rom;
+StartupNotify=true
+StartupWMClass=rGBA

@@ -65,6 +65,13 @@ public:
         }
     }
 
+    bool waitForFinished(int msecs) override {
+        if (m_proc.state() == QProcess::NotRunning) {
+            return true;
+        }
+        return m_proc.waitForFinished(msecs);
+    }
+
     QString errorString() const override {
         return m_proc.errorString();
     }
@@ -103,12 +110,23 @@ SessionController::SessionController(WindowHost* windowHost,
 }
 
 SessionController::~SessionController() {
-    if (m_windowHost) {
+    m_stopTimer.stop();
+    if (m_windowHost != nullptr) {
+        m_windowHost->disconnect(this);
         m_windowHost->detach();
     }
-    if (m_process && m_process->isRunning()) {
-        m_udpClient.quitRetroArch();
-        m_process->terminateProcess();
+    if (m_process != nullptr) {
+        m_process->disconnect(this);
+        if (m_process->isRunning()) {
+            m_udpClient.quitRetroArch();
+            if (!m_process->waitForFinished(2000)) {
+                m_process->terminateProcess();
+                if (!m_process->waitForFinished(1500)) {
+                    m_process->killProcess();
+                    m_process->waitForFinished(1000);
+                }
+            }
+        }
     }
     releaseSaveLock();
 }

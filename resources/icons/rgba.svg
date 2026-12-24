@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5c4ee5"/>
+      <stop offset="100%" stop-color="#372b9c"/>
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1b263b"/>
+      <stop offset="100%" stop-color="#0d1321"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffd166"/>
+      <stop offset="100%" stop-color="#f4a226"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Shoulder buttons L / R -->
+  <rect x="14" y="24" width="24" height="12" rx="6" fill="#2a216f"/>
+  <rect x="90" y="24" width="24" height="12" rx="6" fill="#2a216f"/>
+
+  <!-- Handheld body -->
+  <rect x="8" y="30" width="112" height="68" rx="22" fill="url(#bodyGrad)" stroke="#7c70ff" stroke-width="2.5"/>
+
+  <!-- Screen bezel -->
+  <rect x="34" y="38" width="60" height="46" rx="7" fill="#171923" stroke="#2c3144" stroke-width="2"/>
+  <!-- 3:2 GBA display -->
+  <rect x="40" y="44" width="48" height="32" rx="3" fill="url(#screenGrad)"/>
+
+  <!-- Achievement trophy/star emblem on screen -->
+  <polygon points="64,48.5 67.1,55.0 74.2,56.0 69.1,60.9 70.3,68.0 64,64.6 57.7,68.0 58.9,60.9 53.8,56.0 60.9,55.0"
+           fill="url(#goldGrad)"/>
+
+  <!-- Power LED -->
+  <circle cx="90" cy="43" r="2.2" fill="#4ec970"/>
+
+  <!-- D-Pad -->
+  <rect x="19" y="52" width="6" height="20" rx="1.8" fill="#1f2333"/>
+  <rect x="12" y="59" width="20" height="6" rx="1.8" fill="#1f2333"/>
+  <circle cx="22" cy="62" r="2.2" fill="#2d3247"/>
+
+  <!-- A / B buttons -->
+  <circle cx="109" cy="57" r="5.5" fill="#e05368"/>
+  <circle cx="99" cy="67" r="5.5" fill="#d97706"/>
+
+  <!-- Start / Select -->
+  <rect x="49" y="88" width="11" height="3.5" rx="1.75" fill="#231c66"/>
+  <rect x="68" y="88" width="11" height="3.5" rx="1.75" fill="#231c66"/>
+</svg>

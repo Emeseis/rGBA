@@ -104,6 +104,7 @@ endif()
 # Executável principal
 add_executable(rGBA WIN32
     src/app/main.cpp
+    resources/resources.qrc
 )
 
 target_link_libraries(rGBA PRIVATE

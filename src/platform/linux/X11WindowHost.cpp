@@ -202,6 +202,9 @@ void X11WindowHost::installShortcutGrabs(unsigned long windowId) {
         {XK_Return, Mod1Mask},
         {XK_p, ControlMask},
         {XK_r, ControlMask},
+        {XK_r, ControlMask | ShiftMask},
+        {XK_w, ControlMask},
+        {XK_q, ControlMask},
         {XK_o, ControlMask},
         {XK_F2, 0},
         {XK_F1, 0},
@@ -266,8 +269,14 @@ void X11WindowHost::processX11Events() {
             emit hostShortcutTriggered(HostShortcut::ToggleFullscreen);
         } else if ((sym == XK_p || sym == XK_P) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::TogglePause);
+        } else if ((sym == XK_r || sym == XK_R) && mods == (ControlMask | ShiftMask)) {
+            emit hostShortcutTriggered(HostShortcut::ReopenSession);
         } else if ((sym == XK_r || sym == XK_R) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::ResetGame);
+        } else if ((sym == XK_w || sym == XK_W) && mods == ControlMask) {
+            emit hostShortcutTriggered(HostShortcut::CloseGame);
+        } else if ((sym == XK_q || sym == XK_Q) && mods == ControlMask) {
+            emit hostShortcutTriggered(HostShortcut::QuitApp);
         } else if ((sym == XK_o || sym == XK_O) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::OpenRom);
         } else if (sym == XK_F2 && mods == 0) {

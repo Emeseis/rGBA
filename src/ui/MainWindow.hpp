@@ -130,6 +130,7 @@ private:
     QString m_lastRomDir;
     QElapsedTimer m_fullscreenToggleTimer;
     bool m_isFullscreen = false;
+    bool m_closingAfterStop = false;
 };
 
 } // namespace rgba

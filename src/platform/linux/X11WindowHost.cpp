@@ -124,7 +124,7 @@ void collectTreeRecursive(Display* display, Window node, int depth, std::vector<
 }
 
 void collectTopLevelCandidates(Display* display, Window root, std::vector<Window>& out) {
-    // 1) _NET_CLIENT_LIST (janelas gerenciadas pelo WM / KWin)
+    // 1) _NET_CLIENT_LIST (windows managed by the WM / KWin)
     const Atom clientListAtom = XInternAtom(display, "_NET_CLIENT_LIST", True);
     if (clientListAtom != None) {
         Atom actualType = 0;
@@ -144,7 +144,7 @@ void collectTopLevelCandidates(Display* display, Window root, std::vector<Window
         }
     }
 
-    // 2) Arvore X11 ate profundidade 3 (cobre janelas reparentadas em frames do KWin)
+    // 2) X11 tree up to depth 3 (covers windows reparented inside KWin frame windows)
     collectTreeRecursive(display, root, 3, out);
 }
 
@@ -209,7 +209,7 @@ void X11WindowHost::installShortcutGrabs(unsigned long windowId) {
         {XK_F2, 0},
         {XK_F1, 0},
     };
-    // Cobre combinacoes com CapsLock (LockMask) e NumLock (Mod2Mask)
+    // Cover CapsLock (LockMask) and NumLock (Mod2Mask) modifier combinations
     const unsigned int lockMasks[] = {0, LockMask, Mod2Mask, LockMask | Mod2Mask};
 
     for (const auto& spec : specs) {
@@ -291,8 +291,7 @@ void X11WindowHost::attachToProcess(qint64 pid, QWidget* hostParent) {
     detach();
 
     if (QGuiApplication::platformName() != QStringLiteral("xcb")) {
-        emit attachFailed(QStringLiteral(
-            "O backend Qt ativo e '%1'. A incorporacao X11 requer QT_QPA_PLATFORM=xcb.")
+        emit attachFailed(tr("Active Qt backend is '%1'. X11 embedding requires QT_QPA_PLATFORM=xcb.")
                               .arg(QGuiApplication::platformName()));
         return;
     }
@@ -301,7 +300,7 @@ void X11WindowHost::attachToProcess(qint64 pid, QWidget* hostParent) {
         m_display = XOpenDisplay(nullptr);
     }
     if (m_display == nullptr) {
-        emit attachFailed(QStringLiteral("Nao foi possivel abrir conexao com o servidor X11/XWayland."));
+        emit attachFailed(tr("Could not connect to the X11/XWayland display server."));
         return;
     }
 
@@ -356,7 +355,7 @@ void X11WindowHost::syncGeometry(const QSize& logicalSize) {
 
     ScopedXErrorGuard guard;
     auto* display = static_cast<Display*>(m_display);
-    // Garante origem (0, 0) dentro do container Qt e tamanho fisico exato (corrige offset aleatorio no XWayland)
+    // Enforce (0, 0) origin inside the Qt container and exact physical pixel size (fixes XWayland offset glitch)
     XMoveResizeWindow(display, static_cast<Window>(m_embeddedWindowId), 0, 0, physW, physH);
     XFlush(display);
 }
@@ -411,8 +410,7 @@ void X11WindowHost::pollForWindow() {
     if (winId == 0) {
         if (m_elapsed.elapsed() >= kAttachTimeoutMs) {
             m_pollTimer.stop();
-            emit attachFailed(QStringLiteral(
-                "Tempo esgotado aguardando a janela X11 do RetroArch (PID %1).").arg(m_targetPid));
+            emit attachFailed(tr("Timed out waiting for RetroArch X11 window (PID %1).").arg(m_targetPid));
         }
         return;
     }
@@ -421,7 +419,7 @@ void X11WindowHost::pollForWindow() {
 
     QWindow* foreign = QWindow::fromWinId(static_cast<WId>(winId));
     if (foreign == nullptr) {
-        emit attachFailed(QStringLiteral("QWindow::fromWinId falhou para a janela X11 0x%1.")
+        emit attachFailed(tr("QWindow::fromWinId failed for X11 window 0x%1.")
                               .arg(QString::number(winId, 16)));
         return;
     }
@@ -429,7 +427,7 @@ void X11WindowHost::pollForWindow() {
     QWidget* container = QWidget::createWindowContainer(foreign, m_hostParent);
     if (container == nullptr) {
         foreign->deleteLater();
-        emit attachFailed(QStringLiteral("QWidget::createWindowContainer falhou ao incorporar a janela."));
+        emit attachFailed(tr("QWidget::createWindowContainer failed while embedding the window."));
         return;
     }
 
@@ -453,7 +451,7 @@ void X11WindowHost::checkWindowAlive() {
 
     if (!windowStillExists(m_embeddedWindowId)) {
         detach();
-        emit windowLost(QStringLiteral("A janela X11 do RetroArch foi destruida."));
+        emit windowLost(tr("RetroArch X11 window was destroyed."));
     }
 }
 

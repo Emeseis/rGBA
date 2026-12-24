@@ -15,7 +15,7 @@ RetroAchievementsAuth::RetroAchievementsAuth(QObject* parent)
 void RetroAchievementsAuth::loginWithPassword(const QString& username, const QString& password) {
     if (username.trimmed().isEmpty() || password.isEmpty()) {
         LoginResult res;
-        res.errorMessage = QStringLiteral("Informe usuário e senha do RetroAchievements.");
+        res.errorMessage = tr("Enter your RetroAchievements username and password.");
         emit loginFinished(res);
         return;
     }
@@ -25,7 +25,7 @@ void RetroAchievementsAuth::loginWithPassword(const QString& username, const QSt
 void RetroAchievementsAuth::verifyToken(const QString& username, const QString& token) {
     if (username.trimmed().isEmpty() || token.trimmed().isEmpty()) {
         LoginResult res;
-        res.errorMessage = QStringLiteral("Nenhuma conta conectada para verificar.");
+        res.errorMessage = tr("No connected account to verify.");
         emit loginFinished(res);
         return;
     }
@@ -55,7 +55,7 @@ void RetroAchievementsAuth::sendLoginRequest(const QString& username,
 
         if (reply->error() != QNetworkReply::NoError && body.isEmpty()) {
             LoginResult res;
-            res.errorMessage = QStringLiteral("Erro de rede ao conectar ao RetroAchievements: %1")
+            res.errorMessage = tr("Network error connecting to RetroAchievements: %1")
                                    .arg(reply->errorString());
             emit loginFinished(res);
             return;
@@ -63,7 +63,7 @@ void RetroAchievementsAuth::sendLoginRequest(const QString& username,
 
         LoginResult parsed = parseLoginResponse(body);
         if (!parsed.success && parsed.errorMessage.isEmpty() && reply->error() != QNetworkReply::NoError) {
-            parsed.errorMessage = QStringLiteral("Erro HTTP/rede: %1").arg(reply->errorString());
+            parsed.errorMessage = tr("HTTP/network error: %1").arg(reply->errorString());
         }
         emit loginFinished(parsed);
     });
@@ -74,7 +74,7 @@ LoginResult RetroAchievementsAuth::parseLoginResponse(const QByteArray& body) {
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        res.errorMessage = QStringLiteral("Resposta inesperada do servidor RetroAchievements.");
+        res.errorMessage = tr("Unexpected response from RetroAchievements server.");
         return res;
     }
 
@@ -83,7 +83,7 @@ LoginResult RetroAchievementsAuth::parseLoginResponse(const QByteArray& body) {
     if (!ok) {
         res.errorMessage = obj.value(QStringLiteral("Error")).toString();
         if (res.errorMessage.isEmpty()) {
-            res.errorMessage = QStringLiteral("Credenciais inválidas ou login recusado pelo servidor.");
+            res.errorMessage = tr("Invalid credentials or login rejected by the server.");
         }
         return res;
     }
@@ -96,7 +96,7 @@ LoginResult RetroAchievementsAuth::parseLoginResponse(const QByteArray& body) {
 
     if (res.token.isEmpty()) {
         res.success = false;
-        res.errorMessage = QStringLiteral("O servidor aceitou o login, mas não retornou um token de sessão.");
+        res.errorMessage = tr("Server accepted the login, but did not return a session token.");
     }
     return res;
 }

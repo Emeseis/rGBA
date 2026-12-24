@@ -37,7 +37,7 @@ private:
     unsigned long findRetroArchWindow(qint64 pid) const;
     bool windowStillExists(unsigned long windowId) const;
 
-    void* m_display = nullptr; // X11 Display* opaco no header
+    void* m_display = nullptr; // Opaque X11 Display* in header
     qint64 m_targetPid = 0;
     unsigned long m_embeddedWindowId = 0;
     QPointer<QWidget> m_hostParent;

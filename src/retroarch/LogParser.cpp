@@ -1,5 +1,6 @@
 #include "retroarch/LogParser.hpp"
 
+#include <QCoreApplication>
 #include <QRegularExpression>
 
 namespace rgba {
@@ -14,8 +15,8 @@ QString LogParser::sanitizeLine(const QString& line) {
         QRegularExpression::CaseInsensitiveOption);
 
     QString sanitized = line;
-    sanitized.replace(secretPattern, QStringLiteral("\\1[OCULTO]\\3"));
-    sanitized.replace(urlTokenPattern, QStringLiteral("\\1[OCULTO]"));
+    sanitized.replace(secretPattern, QStringLiteral("\\1[REDACTED]\\3"));
+    sanitized.replace(urlTokenPattern, QStringLiteral("\\1[REDACTED]"));
     return sanitized;
 }
 
@@ -53,7 +54,7 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
 
     CheevosState nextState = m_cheevosState;
 
-    // Hash MD5 da ROM: "[RCHEEVOS] Generated hash 074c2b4a321ae345d9f42cff9a2531ab"
+    // ROM MD5 hash: "[RCHEEVOS] Generated hash 074c2b4a321ae345d9f42cff9a2531ab"
     static const QRegularExpression hashRegex(
         QStringLiteral("\\[RCHEEVOS\\].*?(?:Generated hash|Fetching data for hash)\\s+([0-9a-fA-F]{32})"),
         QRegularExpression::CaseInsensitiveOption);
@@ -102,7 +103,7 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
         }
     }
 
-    // Desbloqueio ao vivo: "[RCHEEVOS] Awarding achievement 12345" ou "Achievement 12345 unlocked"
+    // Live unlock: "[RCHEEVOS] Awarding achievement 12345" or "Achievement 12345 unlocked"
     static const QRegularExpression unlockRegex(
         QStringLiteral("\\[RCHEEVOS\\].*?(?:Awarding achievement|Achievement)\\s+(\\d+)(?:\\s+unlocked|\\b)"),
         QRegularExpression::CaseInsensitiveOption);
@@ -113,18 +114,18 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
         }
     }
 
-    // Progresso de conquistas (PT ou EN): "Você desbloqueou 126 de 197 conquistas" / "You have 126 of 197 achievements unlocked"
+    // Achievement progress (PT or EN): "Você desbloqueou 126 de 197 conquistas" / "You have 126 of 197 achievements unlocked"
     static const QRegularExpression progressRegex(
         QStringLiteral("(?:desbloqueou|have)\\s+(\\d+)\\s+(?:de|of)\\s+(\\d+)\\s+(?:conquistas|achievements)"),
         QRegularExpression::CaseInsensitiveOption);
     const auto mProg = progressRegex.match(result.sanitizedLine);
     if (mProg.hasMatch()) {
-        m_achievementSummary = QStringLiteral("%1/%2 conquistas")
+        m_achievementSummary = QCoreApplication::translate("rGBA", "%1/%2 achievements")
                                    .arg(mProg.captured(1), mProg.captured(2));
         result.achievementSummary = m_achievementSummary;
     }
 
-    // Verifica primeiro estados negativos para evitar falso positivo em "hardcore not active"
+    // Check negative states first to avoid false positives on "hardcore not active"
     if (lower.contains(QStringLiteral("hardcore not active"))
         || lower.contains(QStringLiteral("hardcore mode disabled"))
         || lower.contains(QStringLiteral("hardcore disabled"))

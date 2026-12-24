@@ -1,5 +1,6 @@
 #include "retroarch/ConfigBuilder.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QSaveFile>
@@ -8,6 +9,10 @@
 namespace rgba {
 
 namespace {
+
+QString trCfg(const char* text) {
+    return QCoreApplication::translate("rGBA", text);
+}
 
 QString escapeCfgValue(const QString& value) {
     QString escaped = value;
@@ -30,7 +35,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     QString out;
     out.reserve(2048);
 
-    // Interface isolada para incorporacao em janela unica
+    // Interface isolated for single-window embedding
     out += cfgBool(QStringLiteral("desktop_menu_enable"), false);
     out += cfgBool(QStringLiteral("menu_show_load_content_animation"), false);
     out += cfgBool(QStringLiteral("video_fullscreen"), false);
@@ -39,10 +44,11 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgBool(QStringLiteral("video_scale_integer"), false);
     out += cfgBool(QStringLiteral("fps_show"), cfg.showFpsCounter);
     out += cfgLine(QStringLiteral("fps_update_interval"), QStringLiteral("15"));
+    out += cfgLine(QStringLiteral("user_language"), QString::number(cfg.retroArchLanguage));
     out += cfgLine(QStringLiteral("aspect_ratio_index"), QStringLiteral("22")); // Core provided (3:2 GBA)
     out += cfgLine(QStringLiteral("video_driver"), cfg.effectiveVideoDriver());
 
-    // Isolamento total: nao carrega overrides/remaps/playlists pessoais nem altera retroarch.cfg
+    // Full isolation: never load personal overrides/remaps/playlists or overwrite user's retroarch.cfg
     out += cfgBool(QStringLiteral("config_save_on_exit"), false);
     out += cfgBool(QStringLiteral("auto_overrides_enable"), false);
     out += cfgBool(QStringLiteral("auto_remaps_enable"), false);
@@ -63,11 +69,11 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("playlists"))));
     }
 
-    // Sincronizacao de quadros e velocidade base
+    // Frame pacing and base emulation speed
     const bool useCustomPacer = cfg.shouldUseExternalFpsLimiter();
     if (useCustomPacer) {
-        // Com FPS alvo personalizado (>60), desabilita travas de 60 Hz para o limitador controlar a base
-        // enquanto Espaco/Tab disparam avanco rapido ilimitado via fastforward_frameskip
+        // When custom target FPS (>60) is active, disable 60 Hz locks so the frame limiter paces base speed
+        // while Space/Tab trigger unlimited fast-forward via fastforward_frameskip
         out += cfgBool(QStringLiteral("video_vsync"), false);
         out += cfgBool(QStringLiteral("vrr_runloop_enable"), false);
         out += cfgBool(QStringLiteral("audio_sync"), false);
@@ -83,7 +89,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
 #endif
     out += cfgBool(QStringLiteral("audio_mute_enable"), cfg.muteAudio);
 
-    // Razao de avanco rapido (0.0 = ilimitado; >0 = FPS limite / 59.7275)
+    // Fast-forward ratio (0.0 = unlimited; >0 = target FPS cap / 59.7275)
     constexpr double kGbaNativeFps = 59.7275;
     const double ffRatio = (cfg.fastForwardLimitFps > 0)
                                ? (static_cast<double>(cfg.fastForwardLimitFps) / kGbaNativeFps)
@@ -91,12 +97,12 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgLine(QStringLiteral("fastforward_ratio"), QString::number(ffRatio, 'f', 6));
     out += cfgBool(QStringLiteral("fastforward_frameskip"), true);
 
-    // Evita que a janela nativa trave ao clicar nos menus do Qt ou dispare hotkeys indesejadas
+    // Keep embedded window responsive when interacting with Qt menus and avoid unwanted hotkeys
     out += cfgBool(QStringLiteral("pause_nonactive"), false);
     out += cfgBool(QStringLiteral("quit_press_twice"), false);
     out += cfgBool(QStringLiteral("confirm_quit"), false);
 
-    // Desativa hotkeys internas conflitantes (ex.: F para fullscreen, Esc para sair, save states)
+    // Disable conflicting RetroArch built-in hotkeys (e.g. F for fullscreen, Esc to quit, save states)
     const QStringList disabledHotkeys = {
         QStringLiteral("input_exit_emulator"),
         QStringLiteral("input_toggle_fullscreen"),
@@ -128,7 +134,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
         out += cfgLine(key, QStringLiteral("nul"));
     }
 
-    // Mapeamento GBA configuravel pelo usuario (teclado + avanco rapido)
+    // User-configured GBA keyboard and fast-forward bindings
     for (InputAction action : InputConfig::allActions()) {
         out += cfgLine(InputConfig::retroArchConfigKey(action), cfg.input.keyFor(action));
     }
@@ -139,7 +145,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgLine(QStringLiteral("input_player1_l3"), QStringLiteral("nul"));
     out += cfgLine(QStringLiteral("input_player1_r3"), QStringLiteral("nul"));
 
-    // Controle fisico (deteccao automatica via udev/xinput)
+    // Physical gamepad support (udev/xinput autoconfig)
     out += cfgBool(QStringLiteral("input_autodetect_enable"), cfg.input.gamepadEnabled);
     out += cfgLine(QStringLiteral("input_player1_joypad_index"),
                    QString::number(cfg.input.gamepadEnabled ? cfg.input.gamepadIndex : -1));
@@ -148,11 +154,11 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
                        QDir::toNativeSeparators(cfg.joypadAutoconfigDir));
     }
 
-    // Controle local via UDP loopback (127.0.0.1)
+    // Local UDP loopback control interface (127.0.0.1)
     out += cfgBool(QStringLiteral("network_cmd_enable"), true);
     out += cfgLine(QStringLiteral("network_cmd_port"), QString::number(cfg.udpPort));
 
-    // Restricoes de Hardcore e configuracao do RetroAchievements
+    // Hardcore compliance restrictions and RetroAchievements settings
     const bool hasCredentials = !cfg.cheevosUsername.trimmed().isEmpty()
                                 && !cfg.cheevosToken.trimmed().isEmpty();
     out += cfgBool(QStringLiteral("cheevos_enable"), cfg.enableCheevos && hasCredentials);
@@ -173,7 +179,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
         out += cfgLine(QStringLiteral("cheevos_password"), QString());
     }
 
-    // Diretorios isolados da sessao
+    // Session directories
     if (!cfg.biosDir.isEmpty()) {
         out += cfgLine(QStringLiteral("system_directory"), QDir::toNativeSeparators(cfg.biosDir));
     }
@@ -199,7 +205,7 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
                                            QString* errorReason) {
     if (cfg.sessionDir.isEmpty()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Diretorio de sessao isolada nao informado.");
+            *errorReason = trCfg("Isolated session directory was not specified.");
         }
         return false;
     }
@@ -207,12 +213,12 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
     QDir dir(cfg.sessionDir);
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nao foi possivel criar o diretorio de sessao: %1").arg(cfg.sessionDir);
+            *errorReason = trCfg("Could not create session directory: %1").arg(cfg.sessionDir);
         }
         return false;
     }
 
-    // Garante que os subdiretorios isolados existam para o RetroArch nao ignora-los
+    // Ensure isolated subdirectories exist so RetroArch does not ignore them
     dir.mkpath(QStringLiteral("config/mGBA"));
     dir.mkpath(QStringLiteral("states"));
     dir.mkpath(QStringLiteral("playlists"));
@@ -221,7 +227,7 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         QDir savesDir(cfg.savesDir);
         if (!savesDir.exists() && !savesDir.mkpath(QStringLiteral("."))) {
             if (errorReason) {
-                *errorReason = QStringLiteral("Nao foi possivel criar o diretorio de saves: %1").arg(cfg.savesDir);
+                *errorReason = trCfg("Could not create saves directory: %1").arg(cfg.savesDir);
             }
             return false;
         }
@@ -231,7 +237,7 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
     QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Falha ao abrir arquivo de configuracao da sessao: %1").arg(file.errorString());
+            *errorReason = trCfg("Failed to open session config file: %1").arg(file.errorString());
         }
         return false;
     }
@@ -242,15 +248,15 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
 
     if (!file.commit()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Falha ao gravar arquivo de configuracao da sessao: %1").arg(file.errorString());
+            *errorReason = trCfg("Failed to write session config file: %1").arg(file.errorString());
         }
         return false;
     }
 
-    // Restringe permissoes porque o arquivo de sessao pode conter cheevos_token
+    // Restrict permissions because the session config may contain cheevos_token
     QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 
-    // Grava opcoes isoladas do nucleo mGBA tanto em core_options_path quanto em config/mGBA/mGBA.opt
+    // Write isolated mGBA core options to both core_options_path and config/mGBA/mGBA.opt
     const QString coreOptsContent = renderMgbaCoreOptions(cfg);
     const QStringList coreOptsTargets = {
         dir.filePath(QStringLiteral("retroarch-core-options.cfg")),
@@ -260,7 +266,7 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         QSaveFile coreOptsFile(targetPath);
         if (!coreOptsFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
             if (errorReason) {
-                *errorReason = QStringLiteral("Falha ao abrir arquivo de opcoes do nucleo mGBA: %1")
+                *errorReason = trCfg("Failed to open mGBA core options file: %1")
                                    .arg(coreOptsFile.errorString());
             }
             return false;
@@ -270,7 +276,7 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         coreOptsStream.flush();
         if (!coreOptsFile.commit()) {
             if (errorReason) {
-                *errorReason = QStringLiteral("Falha ao gravar opcoes do nucleo mGBA: %1")
+                *errorReason = trCfg("Failed to write mGBA core options file: %1")
                                    .arg(coreOptsFile.errorString());
             }
             return false;

@@ -7,7 +7,7 @@
 
 namespace rgba {
 
-// Cliente para a Network Control Interface (NCI) do RetroArch, restrito a 127.0.0.1.
+// Client for RetroArch's Network Control Interface (NCI), strictly bound to 127.0.0.1.
 class UdpCommandClient : public QObject {
     Q_OBJECT
 

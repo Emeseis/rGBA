@@ -21,7 +21,7 @@ quint16 UdpCommandClient::pickAvailablePort() {
 bool UdpCommandClient::sendCommand(const QString& command, QString* errorReason) {
     if (m_port == 0) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Porta UDP local invalida.");
+            *errorReason = tr("Invalid local UDP port.");
         }
         return false;
     }
@@ -29,7 +29,7 @@ bool UdpCommandClient::sendCommand(const QString& command, QString* errorReason)
     const QByteArray payload = command.trimmed().toUtf8();
     if (payload.isEmpty()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Comando vazio.");
+            *errorReason = tr("Empty command.");
         }
         return false;
     }
@@ -37,7 +37,7 @@ bool UdpCommandClient::sendCommand(const QString& command, QString* errorReason)
     const qint64 written = m_socket.writeDatagram(payload, QHostAddress::LocalHost, m_port);
     if (written != payload.size()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Falha ao enviar comando UDP '%1': %2")
+            *errorReason = tr("Failed to send UDP command '%1': %2")
                                .arg(command, m_socket.errorString());
         }
         return false;

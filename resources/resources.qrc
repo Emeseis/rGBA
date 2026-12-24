@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file>icons/rgba.png</file>
+        <file>translations/pt_BR.json</file>
     </qresource>
 </RCC>

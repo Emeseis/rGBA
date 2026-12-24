@@ -1,3 +1,5 @@
+#include "config/AppSettings.hpp"
+#include "i18n/JsonTranslator.hpp"
 #include "ui/MainWindow.hpp"
 
 #if defined(Q_OS_LINUX)
@@ -14,7 +16,7 @@
 
 int main(int argc, char* argv[]) {
 #if defined(Q_OS_LINUX)
-    // A incorporacao da janela do RetroArch requer X11/XWayland (xcb) no Linux.
+    // Embedding RetroArch's video surface requires X11/XWayland (xcb) on Linux.
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("xcb"));
     }
@@ -27,6 +29,15 @@ int main(int argc, char* argv[]) {
 #if defined(Q_OS_LINUX)
     app.setDesktopFileName(QStringLiteral("rgba"));
 #endif
+
+    // Detect OS language automatically (or apply explicit user override) before creating UI widgets.
+    const rgba::AppSettings bootSettings = rgba::AppSettings::load();
+    rgba::JsonTranslator translator;
+    if (bootSettings.effectiveLanguage() == QStringLiteral("pt_BR")) {
+        if (translator.loadFromResource(QStringLiteral(":/translations/pt_BR.json"))) {
+            app.installTranslator(&translator);
+        }
+    }
 
 #if defined(Q_OS_LINUX)
     rgba::X11WindowHost windowHost;

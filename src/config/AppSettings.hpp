@@ -10,33 +10,34 @@ namespace rgba {
 struct AppSettings {
     int schemaVersion = 1;
 
-    // Preferencias transferiveis
+    // Transferable preferences
+    QString language = QStringLiteral("auto"); // "auto", "en", "pt_BR"
     QString videoDriver;
-    int defaultScale = 0; // 0 = automatico (5x se couber, senao 3x), 1..5 = fixo
+    int defaultScale = 0; // 0 = automatic (5x if it fits, otherwise 3x), 1..5 = fixed
     bool muteAudioOnStart = true;
     bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;
 
-    // BIOS e opcoes do nucleo mGBA
+    // BIOS and mGBA core options
     bool useBios = true;
     bool skipBiosIntro = false;
-    // Fragmentos de nome de ROM que exigem mgba_use_bios=ON + mgba_skip_bios=ON
+    // ROM filename substrings that force mgba_use_bios=ON + mgba_skip_bios=ON
     QStringList skipBiosRomPatterns = {QStringLiteral("Professor Oak")};
 
-    // Velocidade:
-    // useCustomBaseFps == false -> velocidade base nativa 1x (~59.73 FPS)
-    // useCustomBaseFps == true  -> velocidade base no FPS alvo personalizado (ex.: 90, 120, 180 FPS)
-    //                              mantendo Espaco/Tab livres para avanco rapido ilimitado!
+    // Speed controls:
+    // useCustomBaseFps == false -> native 1x GBA speed (~59.73 FPS)
+    // useCustomBaseFps == true  -> custom base target FPS (e.g. 90, 120, 180 FPS)
+    //                              keeping Space/Tab free for unlimited fast-forward
     bool useCustomBaseFps = false;
     int targetBaseFps = 120;
-    // Limite do avanco rapido: 0 = ilimitado, >0 = FPS maximo durante avanco rapido
+    // Fast-forward cap: 0 = unlimited, >0 = max FPS during fast-forward
     int fastForwardLimitFps = 0;
 
-    // Controles de teclado e controle fisico
+    // Keyboard and gamepad bindings
     InputConfig input = InputConfig::defaults();
 
-    // Caminhos locais (nao transferidos automaticamente entre SOs diferentes)
+    // Machine-local paths (kept separate from transferable preferences)
     QString retroArchBinary;
     QString mgbaCorePath;
     QString romDir;
@@ -46,7 +47,7 @@ struct AppSettings {
     bool autoBackupSaves = true;
     QStringList recentRoms;
 
-    // Credenciais armazenadas separadamente em credentials.json (somente usuario + token)
+    // Credentials stored separately in credentials.json (username + session token only)
     QString cheevosUsername;
     QString cheevosToken;
 
@@ -55,6 +56,7 @@ struct AppSettings {
     }
 
     QString effectiveSavesDir() const;
+    QString effectiveLanguage(const QString& systemLocaleName = QString()) const;
     bool shouldSkipBiosForRom(const QString& romPath, bool* matchedException = nullptr) const;
     void addRecentRom(const QString& romPath, int maxItems = 10);
     void clearRecentRoms();
@@ -63,7 +65,7 @@ struct AppSettings {
     bool save(const QString& configDir = QString(), QString* errorReason = nullptr) const;
     bool clearCredentials(const QString& configDir = QString(), QString* errorReason = nullptr);
 
-    // Verifica se gba_bios.bin oficial (16.384 bytes, MD5 conhecido) existe em biosDir
+    // Checks whether official gba_bios.bin (16,384 bytes, known MD5) exists in biosDir
     static bool verifyOfficialGbaBios(const QString& biosDir, QString* statusMessage = nullptr);
 };
 

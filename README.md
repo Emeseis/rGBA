@@ -1,33 +1,114 @@
-# rGBA
+<div align="center">
 
-Frontend desktop em **C++20 + Qt 6 Widgets** inspirado no mGBA para jogar Game Boy Advance com **RetroAchievements Hardcore** usando o RetroArch oficial + núcleo `mgba_libretro` incorporados em uma janela única.
+<img src="resources/icons/rgba.svg" width="128" height="128" alt="rGBA logo" />
 
-## Principais recursos
+<h1>rGBA</h1>
 
-* **Janela única (X11/XWayland no Linux):** incorpora o vídeo do RetroArch em proporção exata 3:2 com escalas de 1× a 5× e tela cheia (`F11` / `Alt+Enter`).
-* **RetroAchievements Hardcore:** login nativo via token (sem salvar senha em disco) + painel nativo de conquistas (`F2`) com suporte a **Multiset/Subsets oficiais**, ordenação, busca e filtros combináveis (`Somente perdíveis`, `Somente bloqueadas`).
-* **Controles e velocidade:** remapeamento completo de teclado (com detecção de conflitos), suporte a controle físico via autoconfig, **FPS alvo personalizado** ao vivo separado do **avanço rápido ilimitado** (`Espaço` / `Tab`).
-* **Usabilidade e segurança de saves:** ROMs recentes, arrastar e soltar `.gba`/`.zip`/`.7z`, abertura via CLI, exceções automáticas de BIOS por jogo (ex.: *Professor Oak Challenge*), backup rotativo automático dos `.srm` e trava contra sessões duplicadas.
+<hr />
 
-## Compilação no Fedora (Linux)
+<p><strong>A native, lightweight mGBA-inspired desktop frontend for Game Boy Advance in C++20 and Qt 6.</strong></p>
+
+<p>
+Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</strong> &amp; <strong>Multiset/Subset</strong> support — powered by <code>Qt 6 Widgets</code>, <code>RetroArch</code>, and the official <code>mGBA</code> Libretro core, with isolated per-session configs, custom target FPS separate from unlimited fast-forward, and clean <strong>English / Português (Brasil)</strong> localization.
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20(WIP)-2b7de9" alt="Platforms" />
+  <img src="https://img.shields.io/badge/C%2B%2B-20-00599C" alt="C++20" />
+  <img src="https://img.shields.io/badge/Qt-6%20Widgets-41CD52" alt="Qt 6 Widgets" />
+  <img src="https://img.shields.io/badge/RetroAchievements-Hardcore%20%2B%20Subsets-f4a226" alt="RetroAchievements Hardcore" />
+</p>
+
+</div>
+
+---
+
+## Highlights
+
+- **Single-Window Desktop Ergonomics (Linux X11 / XWayland):** Embeds the official RetroArch viewport directly inside a clean `3:2` Qt window with integer window scales (`1×`–`5×`), fullscreen (`F11` / `Alt+Enter`), drag-and-drop (`.gba`, `.zip`, `.7z`), recent ROMs, and CLI launch.
+- **Official RetroAchievements Hardcore without RetroArch's UI:** Native token-based login in **Tools → Settings** (your password is never written to disk; tokens are stored with `0600` permissions) and live Hardcore confirmation in the status bar.
+- **Native Achievements & Subsets Panel (`F2`):** Non-modal viewer powered by `r=achievementsets` and read-only `r=unlocks` with Base Set / Subset switching, cached badges, live unlock updates, sorting, search, and combinable **Missable Only** + **Locked Only** toggles.
+- **Controls & Live Custom Target FPS:** Full keyboard remapping (including `Tab` and `Space`) with conflict detection, automatic physical gamepad autoconfig, and an optional built-in Linux GLX/EGL frame limiter (`librgba_fps_limiter.so`) that lets you set any custom base target FPS (updatable live!) while keeping `Space` / `Tab` free for unlimited fast-forward.
+- **BIOS & Save Safety:** Completely isolated RetroArch config & mGBA core options (never modifies your personal `retroarch.cfg`), official GBA BIOS MD5 verification, per-game BIOS intro skip patterns (e.g., *Professor Oak Challenge*), automatic rolling `.srm` backups (last 3 per game), and concurrent save lock protection (`QLockFile`).
+- **Automatic Localization:** Detects your OS language (`English` / `Português (Brasil)`) automatically via `QLocale::system()`, allows manual override in Settings, and syncs RetroArch's in-game notification language (`user_language`).
+
+---
+
+## Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+O` | Open ROM |
+| `Ctrl+P` | Pause / Resume |
+| `Ctrl+R` | Reset game (with confirmation) |
+| `Ctrl+Shift+R` | Reopen RetroArch session |
+| `Ctrl+W` | Close current game |
+| `Ctrl+Q` | Quit rGBA |
+| `F11` / `Alt+Enter` | Toggle fullscreen |
+| `F2` | Open native Achievements & Subsets panel |
+| `F1` | Open internal RetroArch menu (fallback) |
+| `Space` / `Tab` | Fast-forward (hold / toggle, customizable) |
+
+---
+
+## Requirements (Linux)
+
+- **Runtime:** `retroarch` + `mgba_libretro.so`, Qt 6 runtime (`qt6-qtbase`), X11/XWayland
+- **Build:** CMake `>= 3.24`, Ninja, GCC/Clang with C++20, `qt6-qtbase-devel`, `libX11-devel`, `libxcb-devel`
+
+On Fedora:
 
 ```bash
 sudo dnf install cmake ninja-build qt6-qtbase-devel libX11-devel libxcb-devel
+```
+
+---
+
+## Building & Testing
+
+```bash
 cmake --preset linux-release
 cmake --build --preset linux-release
 ctest --preset linux-release
 ```
 
-## Instalação local no menu Jogos (KDE / Linux)
+Run directly from the build directory:
 
-Instala em `~/.local/opt/rgba/` com ícone próprio e atalho em **Jogos → rGBA**:
+```bash
+./build/linux-release/rGBA
+```
+
+---
+
+## Local Installation (Linux / KDE Plasma)
+
+Installs `rGBA` and `librgba_fps_limiter.so` into `~/.local/opt/rgba/`, installs the vector icon, and adds **Games → rGBA** to your desktop launcher:
 
 ```bash
 ./packaging/linux/install.sh
 ```
 
-Para remover apenas o `rGBA` (preservando `~/Jogos/`, `~/.config/rGBA/` e o RetroArch):
+To remove only `rGBA` (leaving your ROMs, saves, `~/.config/rGBA/`, and RetroArch untouched):
 
 ```bash
 ~/.local/opt/rgba/uninstall.sh
+```
+
+---
+
+## Architecture Overview
+
+```text
+rGBA
+├── src/app/           Startup, XWayland setup, locale initialization
+├── src/i18n/          Lightweight QTranslator backed by embedded JSON catalogs
+├── src/ui/            MainWindow, mGBA-style SettingsDialog, AchievementsDialog
+├── src/session/       Session state machine, QProcess lifecycle, save backups & QLockFile
+├── src/retroarch/     Isolated config/core-options builder, UDP 127.0.0.1 client, log parser, RA API
+├── src/input/         Keyboard/gamepad bindings and conflict validation
+├── src/config/        Platform path discovery and separated settings/credentials persistence
+└── src/platform/
+    ├── WindowHost.hpp Platform-neutral embedding & host shortcut contract
+    ├── linux/         X11WindowHost (X11/XWayland + XGrabKey) & librgba_fps_limiter.so
+    └── windows/       StubWin32WindowHost (native HWND hosting planned for stage W2)
 ```

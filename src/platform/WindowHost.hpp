@@ -21,8 +21,8 @@ enum class HostShortcut {
     ToggleRetroArchMenu,
 };
 
-// Contrato multiplataforma para hospedagem da janela de video do RetroArch.
-// Nenhum identificador nativo (X11 Window ou Win32 HWND) deve vazar nesta interface.
+// Cross-platform contract for hosting the embedded RetroArch video window.
+// Native window handles (X11 Window or Win32 HWND) must remain private to platform implementations.
 class WindowHost : public QObject {
     Q_OBJECT
 

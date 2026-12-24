@@ -37,7 +37,7 @@ private:
     }
 
 private slots:
-    // P2: fluxo completo (abrir -> incorporar -> log Hardcore -> pausar -> encerrar limpo)
+    // P2: full lifecycle (start -> embed -> Hardcore log -> pause -> clean stop)
     void testHappyPathLifecycle() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -75,7 +75,7 @@ private slots:
         QCOMPARE(controller.state(), SessionState::Idle);
     }
 
-    // P2: falha na incorporacao da janela deve colocar sessao em erro e preservar UI utilizavel
+    // P2: window attach failure must put session in Error state while keeping UI usable
     void testAttachFailureRecovery() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -89,19 +89,19 @@ private slots:
         QSignalSpy errorSpy(&controller, &SessionController::sessionError);
 
         QVERIFY(controller.startSession(makeSyntheticConfig(tempDir), &hostParent));
-        host.simulateAttachFailure(QStringLiteral("Timeout simulado"));
+        host.simulateAttachFailure(QStringLiteral("Simulated timeout"));
 
         QCOMPARE(controller.state(), SessionState::Error);
         QCOMPARE(errorSpy.count(), 1);
-        QVERIFY(controller.lastError().contains(QStringLiteral("Timeout simulado")));
+        QVERIFY(controller.lastError().contains(QStringLiteral("Simulated timeout")));
 
         rawProc->simulateExit(0);
-        // Apos erro, deve permitir iniciar uma nova tentativa
+        // After an error, starting a fresh session attempt must succeed
         QVERIFY(controller.startSession(makeSyntheticConfig(tempDir), &hostParent));
         QCOMPARE(controller.state(), SessionState::Starting);
     }
 
-    // P2: perda inesperada da janela embutida durante a partida
+    // P2: unexpected loss of embedded window mid-session
     void testWindowLostMidSession() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -118,13 +118,13 @@ private slots:
         host.simulateEmbedSuccess();
         QCOMPARE(controller.state(), SessionState::Running);
 
-        host.simulateWindowLost(QStringLiteral("Janela destruida"));
+        host.simulateWindowLost(QStringLiteral("Window destroyed"));
         QCOMPARE(controller.state(), SessionState::Error);
         QVERIFY(clearedSpy.count() >= 1);
         QCOMPARE(errorSpy.count(), 1);
     }
 
-    // P2: crash inesperado do processo filho do RetroArch
+    // P2: unexpected crash of the RetroArch child process
     void testUnexpectedProcessCrash() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -146,7 +146,7 @@ private slots:
         QVERIFY(host.detachCalls >= 1);
     }
 
-    // D2: backup automatico do .srm e bloqueio contra duas sessoes gravando o mesmo save
+    // D2: automatic .srm backup and duplicate session lock protection
     void testSaveBackupAndDuplicateLockProtection() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -173,15 +173,15 @@ private slots:
         QVERIFY(!ctrl1.lastBackupPath().isEmpty());
         QVERIFY(QFile::exists(ctrl1.lastBackupPath()));
 
-        // Segunda sessao tentando abrir o mesmo save simultaneamente deve ser bloqueada
+        // A second session opening the same save concurrently must be rejected
         FakeWindowHost host2;
         auto proc2 = std::make_unique<FakeSessionProcess>();
         SessionController ctrl2(&host2, std::move(proc2));
         QVERIFY(!ctrl2.startSession(cfg, &hostParent));
         QCOMPARE(ctrl2.state(), SessionState::Error);
-        QVERIFY(ctrl2.lastError().contains(QStringLiteral("em uso")));
+        QVERIFY(ctrl2.lastError().contains(QStringLiteral("already in use")));
 
-        // Ao encerrar a primeira sessao, o lock e liberado
+        // Stopping the first session releases the lock
         ctrl1.stopSession();
         rawProc1->simulateExit(0, QProcess::NormalExit);
         QCOMPARE(ctrl1.state(), SessionState::Idle);

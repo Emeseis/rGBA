@@ -133,7 +133,7 @@ SessionController::~SessionController() {
 
 bool SessionController::startSession(const RetroArchSessionConfig& config, QWidget* hostParent) {
     if (m_state != SessionState::Idle && m_state != SessionState::Error) {
-        failSession(QStringLiteral("Encerre a sessao atual antes de iniciar outra ROM."));
+        failSession(tr("Close the current session before opening another ROM."));
         return false;
     }
 
@@ -144,12 +144,12 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     }
 
     if (config.retroArchBinary.isEmpty() || !QFileInfo::exists(config.retroArchBinary)) {
-        failSession(QStringLiteral("Executavel do RetroArch nao encontrado: %1").arg(config.retroArchBinary));
+        failSession(tr("RetroArch executable not found: %1").arg(config.retroArchBinary));
         return false;
     }
 
     if (config.corePath.isEmpty() || !QFileInfo::exists(config.corePath)) {
-        failSession(QStringLiteral("Nucleo mGBA Libretro nao encontrado: %1").arg(config.corePath));
+        failSession(tr("mGBA Libretro core not found: %1").arg(config.corePath));
         return false;
     }
 
@@ -187,14 +187,14 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 #if defined(Q_OS_LINUX)
-    // Remove WAYLAND_DISPLAY para forcar o RetroArch (OpenGL/Vulkan/SDL2) a criar janela X11/XWayland.
+    // Unset WAYLAND_DISPLAY to force RetroArch (OpenGL/Vulkan/SDL2) onto X11/XWayland for embedding.
     env.remove(QStringLiteral("WAYLAND_DISPLAY"));
     env.remove(QStringLiteral("WAYLAND_SOCKET"));
     env.insert(QStringLiteral("XDG_SESSION_TYPE"), QStringLiteral("x11"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
 
-    // Carrega o limitador GLX/EGL somente quando o usuario escolheu FPS alvo personalizado (>60)
+    // Load the GLX/EGL frame limiter only when custom base target FPS (>60) is enabled.
     if (m_activeConfig.shouldUseExternalFpsLimiter()) {
         const QString limiterLib = AppPaths::findFpsLimiterLibrary();
         if (!limiterLib.isEmpty()) {
@@ -211,7 +211,7 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     const QStringList args = ConfigBuilder::buildLaunchArguments(m_activeConfig, generatedConfigPath);
     if (!m_process->start(m_activeConfig.retroArchBinary, args, env)) {
         releaseSaveLock();
-        failSession(QStringLiteral("Falha ao iniciar o RetroArch: %1").arg(m_process->errorString()));
+        failSession(tr("Failed to start RetroArch: %1").arg(m_process->errorString()));
         return false;
     }
 
@@ -219,7 +219,7 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     if (pid <= 0) {
         m_process->killProcess();
         releaseSaveLock();
-        failSession(QStringLiteral("RetroArch iniciou sem identificador de processo valido."));
+        failSession(tr("RetroArch started without a valid process ID."));
         return false;
     }
 
@@ -251,7 +251,7 @@ void SessionController::stopSession() {
     emit gameWidgetCleared();
 
     if (m_process && m_process->isRunning()) {
-        // Solicita encerramento limpo via UDP local para gravar o .srm antes de fechar.
+        // Request a clean shutdown via local UDP so RetroArch flushes .srm saves before exiting.
         m_udpClient.quitRetroArch();
         m_stopTimer.start();
     } else {
@@ -362,7 +362,7 @@ void SessionController::onWindowLost(const QString& reason) {
         m_udpClient.quitRetroArch();
         m_stopTimer.start();
     }
-    failSession(QStringLiteral("Superficie de video perdida: %1").arg(reason));
+    failSession(tr("Video surface lost: %1").arg(reason));
 }
 
 void SessionController::onAttachFailed(const QString& reason) {
@@ -373,7 +373,7 @@ void SessionController::onAttachFailed(const QString& reason) {
         m_udpClient.quitRetroArch();
         m_stopTimer.start();
     }
-    failSession(QStringLiteral("Nao foi possivel incorporar a janela do RetroArch: %1").arg(reason));
+    failSession(tr("Could not embed RetroArch window: %1").arg(reason));
 }
 
 void SessionController::onProcessOutput(const QString& line) {
@@ -422,7 +422,7 @@ void SessionController::onProcessFinished(int exitCode, QProcess::ExitStatus exi
 
     if (m_state != SessionState::Error) {
         if (exitStatus == QProcess::CrashExit || exitCode != 0) {
-            failSession(QStringLiteral("RetroArch encerrou inesperadamente (codigo %1).").arg(exitCode));
+            failSession(tr("RetroArch exited unexpectedly (code %1).").arg(exitCode));
         } else {
             setState(SessionState::Idle);
         }
@@ -463,7 +463,7 @@ bool SessionController::acquireSaveLock(const RetroArchSessionConfig& config, QS
     QDir savesDir(config.savesDir);
     if (!savesDir.exists() && !savesDir.mkpath(QStringLiteral("."))) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nao foi possivel acessar a pasta de saves: %1").arg(config.savesDir);
+            *errorReason = tr("Could not access saves directory: %1").arg(config.savesDir);
         }
         return false;
     }
@@ -471,12 +471,12 @@ bool SessionController::acquireSaveLock(const RetroArchSessionConfig& config, QS
     const QString romBase = QFileInfo(config.romPath).completeBaseName();
     const QString lockPath = savesDir.filePath(QStringLiteral(".%1.srm.lock").arg(romBase));
     auto lock = std::make_unique<QLockFile>(lockPath);
-    lock->setStaleLockTime(0); // Considera stale apenas se o PID gravado nao existir mais
+    lock->setStaleLockTime(0); // Only treat as stale when the owning PID is no longer running
     if (!lock->tryLock(0)) {
         if (errorReason) {
-            *errorReason = QStringLiteral(
-                "Este save (.srm) ja esta em uso por outra sessao do rGBA (%1). "
-                "Feche a outra instancia antes de abrir novamente para evitar corromper o progresso.")
+            *errorReason = tr(
+                "This save file (.srm) is already in use by another rGBA session (%1). "
+                "Close the other instance first to avoid corrupting progress.")
                                .arg(romBase);
         }
         return false;
@@ -520,7 +520,7 @@ void SessionController::createSaveBackupIfNeeded(const RetroArchSessionConfig& c
         m_lastBackupPath = backupPath;
     }
 
-    // Mantem somente os 3 backups mais recentes por jogo
+    // Keep only the 3 most recent backups per game
     const QStringList existing = backupDir.entryList(
         {QStringLiteral("%1.*.srm.bak").arg(romBase)},
         QDir::Files,

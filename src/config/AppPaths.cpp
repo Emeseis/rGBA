@@ -150,7 +150,7 @@ DetectedPaths AppPaths::detect() {
 bool AppPaths::isValidRomFile(const QString& path, QString* errorReason) {
     if (path.trimmed().isEmpty()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nenhum arquivo de ROM foi selecionado.");
+            *errorReason = QCoreApplication::translate("rGBA", "No ROM file selected.");
         }
         return false;
     }
@@ -158,13 +158,13 @@ bool AppPaths::isValidRomFile(const QString& path, QString* errorReason) {
     const QFileInfo info(path);
     if (!info.exists()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("O arquivo de ROM nao existe: %1").arg(path);
+            *errorReason = QCoreApplication::translate("rGBA", "ROM file does not exist: %1").arg(path);
         }
         return false;
     }
     if (!info.isFile() || !info.isReadable()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("O arquivo de ROM nao pode ser lido: %1").arg(path);
+            *errorReason = QCoreApplication::translate("rGBA", "ROM file cannot be read: %1").arg(path);
         }
         return false;
     }
@@ -172,7 +172,9 @@ bool AppPaths::isValidRomFile(const QString& path, QString* errorReason) {
     const QString suffix = info.suffix().toLower();
     if (suffix != QStringLiteral("gba") && suffix != QStringLiteral("zip") && suffix != QStringLiteral("7z")) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Formato de arquivo nao suportado (.%1). Use .gba, .zip ou .7z.").arg(suffix);
+            *errorReason = QCoreApplication::translate(
+                               "rGBA", "Unsupported file format (.%1). Use .gba, .zip, or .7z.")
+                               .arg(suffix);
         }
         return false;
     }

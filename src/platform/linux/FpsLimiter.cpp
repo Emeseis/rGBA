@@ -77,7 +77,7 @@ void paceFrame() {
         return;
     }
 
-    // Primeira exibicao ou retorno apos pausa/fast-forward: reancora sem rajada de compensacao
+    // First frame or return after pause/fast-forward: re-anchor cleanly without catch-up burst
     if (nextFrameNs == 0 || (nowNs - nextFrameNs) > (periodNs * 2)) {
         nextFrameNs = nowNs + periodNs;
         return;

@@ -11,21 +11,21 @@ LIMITER_SRC=""
 ICON_SRC=""
 DESKTOP_SRC=""
 
-# Modo 1: executando a partir de um pacote extraido do GitHub Releases
+# Mode 1: running from an extracted GitHub Release tarball
 if [[ -f "${SCRIPT_DIR}/rGBA" && -f "${SCRIPT_DIR}/rgba.svg" ]]; then
     BIN_SRC="${SCRIPT_DIR}/rGBA"
     LIMITER_SRC="${SCRIPT_DIR}/librgba_fps_limiter.so"
     ICON_SRC="${SCRIPT_DIR}/rgba.svg"
     DESKTOP_SRC="${SCRIPT_DIR}/rgba.desktop"
 else
-    # Modo 2: executando a partir do repositorio fonte (compila linux-release automaticamente)
+    # Mode 2: running from the source repository (builds linux-release automatically)
     REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
     if [[ ! -f "${REPO_ROOT}/CMakeLists.txt" ]]; then
-        echo "Erro: nao foi possivel localizar o binario rGBA nem o CMakeLists.txt." >&2
+        echo "Error: could not locate rGBA binary or CMakeLists.txt." >&2
         exit 1
     fi
 
-    echo "[rGBA] Compilando build Release (linux-release)..."
+    echo "[rGBA] Building Release configuration (linux-release)..."
     cmake --preset linux-release -S "${REPO_ROOT}"
     cmake --build --preset linux-release
     ctest --preset linux-release
@@ -36,7 +36,7 @@ else
     DESKTOP_SRC="${REPO_ROOT}/packaging/linux/rgba.desktop"
 fi
 
-echo "[rGBA] Instalando em ${INSTALL_DIR}..."
+echo "[rGBA] Installing to ${INSTALL_DIR}..."
 mkdir -p "${INSTALL_DIR}" "${APPS_DIR}" "${ICON_DIR}"
 
 install -m 0755 "${BIN_SRC}" "${INSTALL_DIR}/rGBA"
@@ -45,7 +45,6 @@ if [[ -f "${LIMITER_SRC}" ]]; then
 fi
 install -m 0644 "${ICON_SRC}" "${ICON_DIR}/rgba.svg"
 
-# Instala tambem o script de remocao para facilitar manutencao
 if [[ -f "${SCRIPT_DIR}/uninstall.sh" ]]; then
     install -m 0755 "${SCRIPT_DIR}/uninstall.sh" "${INSTALL_DIR}/uninstall.sh"
 fi
@@ -63,5 +62,5 @@ if command -v kbuildsycoca6 >/dev/null 2>&1; then
     kbuildsycoca6 >/dev/null 2>&1 || true
 fi
 
-echo "[rGBA] Instalacao concluida! Abra pelo menu: Jogos -> rGBA"
-echo "[rGBA] Para remover futuramente: ${INSTALL_DIR}/uninstall.sh"
+echo "[rGBA] Installation complete! Launch from your application menu: Games -> rGBA"
+echo "[rGBA] To uninstall later: ${INSTALL_DIR}/uninstall.sh"

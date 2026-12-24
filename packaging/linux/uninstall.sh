@@ -5,7 +5,7 @@ INSTALL_DIR="${HOME}/.local/opt/rgba"
 DESKTOP_FILE="${HOME}/.local/share/applications/rgba.desktop"
 ICON_FILE="${HOME}/.local/share/icons/hicolor/scalable/apps/rgba.svg"
 
-echo "[rGBA] Removendo arquivos do aplicativo..."
+echo "[rGBA] Removing application files..."
 rm -rf "${INSTALL_DIR}"
 rm -f "${DESKTOP_FILE}"
 rm -f "${ICON_FILE}"
@@ -17,5 +17,5 @@ if command -v kbuildsycoca6 >/dev/null 2>&1; then
     kbuildsycoca6 >/dev/null 2>&1 || true
 fi
 
-echo "[rGBA] Aplicativo removido."
-echo "[rGBA] Preservados intactos: ~/Jogos/, ~/.config/rGBA/ e instalacao do RetroArch."
+echo "[rGBA] Application removed."
+echo "[rGBA] Preserved untouched: ~/Jogos/, ~/.config/rGBA/, and your RetroArch installation."

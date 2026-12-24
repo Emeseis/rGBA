@@ -1,7 +1,9 @@
 #include "config/AppSettings.hpp"
 
 #include "config/AppPaths.hpp"
+#include "i18n/JsonTranslator.hpp"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -17,6 +19,10 @@ namespace {
 
 constexpr qint64 kOfficialGbaBiosSize = 16384;
 const QString kOfficialGbaBiosMd5 = QStringLiteral("a860e8c0b6d573d191e4ec7db1b1e4f6");
+
+QString trText(const char* text) {
+    return QCoreApplication::translate("rGBA", text);
+}
 
 QString defaultVideoDriverForPlatform() {
 #ifdef Q_OS_WIN
@@ -37,8 +43,7 @@ bool writeJsonFile(const QString& path,
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nao foi possivel gravar '%1': %2")
-                               .arg(path, file.errorString());
+            *errorReason = trText("Could not write '%1': %2").arg(path, file.errorString());
         }
         return false;
     }
@@ -46,15 +51,14 @@ bool writeJsonFile(const QString& path,
     const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     if (file.write(payload) != payload.size()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Falha ao escrever dados em '%1'.").arg(path);
+            *errorReason = trText("Failed to write data to '%1'.").arg(path);
         }
         return false;
     }
 
     if (!file.commit()) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Falha ao confirmar gravacao de '%1': %2")
-                               .arg(path, file.errorString());
+            *errorReason = trText("Failed to commit file '%1': %2").arg(path, file.errorString());
         }
         return false;
     }
@@ -86,6 +90,10 @@ QString AppSettings::effectiveSavesDir() const {
         return AppPaths::isolatedPocSavesDir();
     }
     return savesDir;
+}
+
+QString AppSettings::effectiveLanguage(const QString& systemLocaleName) const {
+    return JsonTranslator::resolveEffectiveLanguage(language, systemLocaleName);
 }
 
 bool AppSettings::shouldSkipBiosForRom(const QString& romPath, bool* matchedException) const {
@@ -133,7 +141,7 @@ AppSettings AppSettings::load(const QString& configDir) {
 
     const QDir dir(resolveConfigDir(configDir));
 
-    // Migracao transparente caso uma execucao anterior tenha gravado em ~/.config/rGBA/rGBA/
+    // One-time migration if an early build wrote config under ~/.config/rGBA/rGBA/
     if (configDir.isEmpty()) {
         const QDir legacyDir(dir.filePath(QStringLiteral("rGBA")));
         const QStringList migrateFiles = {QStringLiteral("settings.json"), QStringLiteral("credentials.json")};
@@ -154,6 +162,10 @@ AppSettings AppSettings::load(const QString& configDir) {
     if (readJsonFile(dir.filePath(QStringLiteral("settings.json")), &obj)) {
         settings.schemaVersion = obj.value(QStringLiteral("version")).toInt(1);
 
+        const QString lang = obj.value(QStringLiteral("language")).toString();
+        if (!lang.isEmpty()) {
+            settings.language = lang;
+        }
         const QString drv = obj.value(QStringLiteral("videoDriver")).toString();
         if (!drv.isEmpty()) {
             settings.videoDriver = drv;
@@ -229,7 +241,7 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     QDir dir(base);
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nao foi possivel criar diretorio de configuracoes: %1").arg(base);
+            *errorReason = trText("Could not create configuration directory: %1").arg(base);
         }
         return false;
     }
@@ -267,6 +279,7 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
 
     QJsonObject obj;
     obj.insert(QStringLiteral("version"), schemaVersion);
+    obj.insert(QStringLiteral("language"), language);
     obj.insert(QStringLiteral("videoDriver"), videoDriver);
     obj.insert(QStringLiteral("defaultScale"), defaultScale);
     obj.insert(QStringLiteral("muteAudioOnStart"), muteAudioOnStart);
@@ -303,7 +316,7 @@ bool AppSettings::clearCredentials(const QString& configDir, QString* errorReaso
     const QString credPath = QDir(resolveConfigDir(configDir)).filePath(QStringLiteral("credentials.json"));
     if (QFile::exists(credPath) && !QFile::remove(credPath)) {
         if (errorReason) {
-            *errorReason = QStringLiteral("Nao foi possivel remover o arquivo de credenciais: %1").arg(credPath);
+            *errorReason = trText("Could not remove credentials file: %1").arg(credPath);
         }
         return false;
     }
@@ -313,7 +326,7 @@ bool AppSettings::clearCredentials(const QString& configDir, QString* errorReaso
 bool AppSettings::verifyOfficialGbaBios(const QString& biosDir, QString* statusMessage) {
     if (biosDir.trimmed().isEmpty()) {
         if (statusMessage) {
-            *statusMessage = QStringLiteral("Pasta de BIOS não configurada.");
+            *statusMessage = trText("BIOS directory is not configured.");
         }
         return false;
     }
@@ -322,14 +335,14 @@ bool AppSettings::verifyOfficialGbaBios(const QString& biosDir, QString* statusM
     QFile file(biosFile);
     if (!file.exists()) {
         if (statusMessage) {
-            *statusMessage = QStringLiteral("gba_bios.bin não encontrado nesta pasta (o mGBA usará BIOS interna).");
+            *statusMessage = trText("gba_bios.bin not found in this folder (mGBA will use its built-in BIOS).");
         }
         return false;
     }
 
     if (file.size() != kOfficialGbaBiosSize) {
         if (statusMessage) {
-            *statusMessage = QStringLiteral("gba_bios.bin encontrado, mas tamanho inesperado (%1 bytes; esperado 16.384).")
+            *statusMessage = trText("gba_bios.bin found, but unexpected size (%1 bytes; expected 16,384).")
                                  .arg(file.size());
         }
         return false;
@@ -337,7 +350,7 @@ bool AppSettings::verifyOfficialGbaBios(const QString& biosDir, QString* statusM
 
     if (!file.open(QIODevice::ReadOnly)) {
         if (statusMessage) {
-            *statusMessage = QStringLiteral("Não foi possível ler gba_bios.bin.");
+            *statusMessage = trText("Could not read gba_bios.bin.");
         }
         return false;
     }
@@ -346,13 +359,13 @@ bool AppSettings::verifyOfficialGbaBios(const QString& biosDir, QString* statusM
     const QString md5Hex = QString::fromLatin1(md5).toLower();
     if (md5Hex != kOfficialGbaBiosMd5) {
         if (statusMessage) {
-            *statusMessage = QStringLiteral("gba_bios.bin tem 16.384 bytes, mas MD5 diferente (%1).").arg(md5Hex);
+            *statusMessage = trText("gba_bios.bin is 16,384 bytes, but has a different MD5 (%1).").arg(md5Hex);
         }
         return false;
     }
 
     if (statusMessage) {
-        *statusMessage = QStringLiteral("BIOS oficial de GBA verificada (16.384 bytes, MD5 válido).");
+        *statusMessage = trText("Official GBA BIOS verified (16,384 bytes, valid MD5).");
     }
     return true;
 }

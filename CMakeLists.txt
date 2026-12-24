@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(rGBA
     VERSION 0.1.0
-    DESCRIPTION "Frontend desktop estilo mGBA para GBA com RetroArch e RetroAchievements Hardcore"
+    DESCRIPTION "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance with RetroArch and RetroAchievements Hardcore"
     LANGUAGES CXX
 )
 
@@ -14,19 +14,21 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-option(RGBA_BUILD_TESTS "Compilar testes automatizados via CTest" ON)
+option(RGBA_BUILD_TESTS "Build automated CTest unit tests" ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
 if(RGBA_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
 endif()
 
-# Biblioteca compartilhada: estritamente independente de X11/Win32/KDE
+# Shared core library: strictly free of X11, Win32, or KDE headers
 add_library(rgba_core STATIC
     src/config/AppPaths.hpp
     src/config/AppPaths.cpp
     src/config/AppSettings.hpp
     src/config/AppSettings.cpp
+    src/i18n/JsonTranslator.hpp
+    src/i18n/JsonTranslator.cpp
     src/input/InputConfig.hpp
     src/input/InputConfig.cpp
     src/platform/WindowHost.hpp
@@ -49,6 +51,7 @@ add_library(rgba_core STATIC
     src/ui/MainWindow.cpp
     src/ui/SettingsDialog.hpp
     src/ui/SettingsDialog.cpp
+    resources/resources.qrc
 )
 
 target_include_directories(rgba_core PUBLIC
@@ -68,7 +71,7 @@ else()
     target_compile_options(rgba_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Implementação específica da plataforma para hospedagem de janela externa
+# Platform-specific native window hosting implementation
 add_library(rgba_platform STATIC)
 target_include_directories(rgba_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(rgba_platform PUBLIC rgba_core)
@@ -82,7 +85,7 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(rgba_platform PRIVATE X11::X11)
     target_compile_definitions(rgba_platform PRIVATE RGBA_PLATFORM_LINUX=1)
 
-    # Limitador leve de apresentacao GLX/EGL para FPS alvo personalizado separado do fast-forward
+    # Lightweight GLX/EGL frame limiter for custom target FPS separate from unlimited fast-forward
     add_library(rgba_fps_limiter SHARED
         src/platform/linux/FpsLimiter.cpp
     )
@@ -98,13 +101,12 @@ elseif(WIN32)
     )
     target_compile_definitions(rgba_platform PRIVATE RGBA_PLATFORM_WINDOWS=1)
 else()
-    message(FATAL_ERROR "Plataforma nao suportada pelo rGBA nesta etapa.")
+    message(FATAL_ERROR "Unsupported platform for rGBA.")
 endif()
 
-# Executável principal
+# Main executable
 add_executable(rGBA WIN32
     src/app/main.cpp
-    resources/resources.qrc
 )
 
 target_link_libraries(rGBA PRIVATE

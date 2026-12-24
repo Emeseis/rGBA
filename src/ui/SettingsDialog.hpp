@@ -97,7 +97,7 @@ private:
     QStackedWidget* m_pages = nullptr;
     QDialogButtonBox* m_buttonBox = nullptr;
 
-    // Aba RetroAchievements
+    // RetroAchievements tab
     QCheckBox* m_enableCheevosCheck = nullptr;
     QCheckBox* m_hardcoreCheck = nullptr;
     QLineEdit* m_usernameEdit = nullptr;
@@ -106,13 +106,13 @@ private:
     QPushButton* m_logoutBtn = nullptr;
     QLabel* m_authStatusLabel = nullptr;
 
-    // Aba Controles
+    // Controls tab
     QMap<InputAction, KeyCaptureButton*> m_keyButtons;
     QLabel* m_controlsWarningLabel = nullptr;
     QCheckBox* m_gamepadEnabledCheck = nullptr;
     QSpinBox* m_gamepadIndexSpin = nullptr;
 
-    // Aba Velocidade
+    // Speed tab
     QRadioButton* m_nativeSpeedRadio = nullptr;
     QRadioButton* m_customSpeedRadio = nullptr;
     QSpinBox* m_targetBaseFpsSpin = nullptr;
@@ -122,7 +122,7 @@ private:
     QCheckBox* m_showFpsCounterCheck = nullptr;
     QLabel* m_speedNoteLabel = nullptr;
 
-    // Aba Diretorios e BIOS
+    // Paths & BIOS tab
     QLineEdit* m_romDirEdit = nullptr;
     QLineEdit* m_biosDirEdit = nullptr;
     QLabel* m_biosStatusLabel = nullptr;
@@ -136,7 +136,8 @@ private:
     QLineEdit* m_retroArchBinEdit = nullptr;
     QLineEdit* m_mgbaCoreEdit = nullptr;
 
-    // Aba Audio e Video
+    // Audio & Video / Interface tab
+    QComboBox* m_languageCombo = nullptr;
     QComboBox* m_videoDriverCombo = nullptr;
     QComboBox* m_defaultScaleCombo = nullptr;
     QCheckBox* m_muteOnStartCheck = nullptr;

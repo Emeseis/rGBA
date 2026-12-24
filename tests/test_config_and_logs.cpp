@@ -1,5 +1,6 @@
 #include "config/AppPaths.hpp"
 #include "config/AppSettings.hpp"
+#include "i18n/JsonTranslator.hpp"
 #include "retroarch/ConfigBuilder.hpp"
 #include "retroarch/LogParser.hpp"
 #include "retroarch/RetroAchievementsAuth.hpp"
@@ -88,12 +89,12 @@ private slots:
         QCOMPARE(res3.cheevosState, CheevosState::HardcoreConfirmed);
 
         auto res4 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Você desbloqueou 126 de 197 conquistas"));
-        QCOMPARE(res4.achievementSummary, QStringLiteral("126/197 conquistas"));
+        QCOMPARE(res4.achievementSummary, QStringLiteral("126/197 achievements"));
 
         auto res5 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Awarding achievement 77123"));
         QCOMPARE(res5.unlockedAchievementId, 77123);
 
-        // Nao deve dar falso positivo em "hardcore not active"
+        // Must not false-positive on "hardcore not active"
         LogParser parser2;
         auto neg = parser2.feedLine(QStringLiteral("[INFO] [RCHEEVOS]: Load started, hardcore not active"));
         QCOMPARE(neg.cheevosState, CheevosState::NonHardcore);
@@ -102,7 +103,7 @@ private slots:
             QStringLiteral("cheevos_token = \"super_secret_123\" https://example/api?t=xyz987&u=player"));
         QVERIFY(!sanitized.contains(QStringLiteral("super_secret_123")));
         QVERIFY(!sanitized.contains(QStringLiteral("xyz987")));
-        QVERIFY(sanitized.contains(QStringLiteral("[OCULTO]")));
+        QVERIFY(sanitized.contains(QStringLiteral("[REDACTED]")));
     }
 
     void testRetroAchievementsLoginParsing() {
@@ -319,6 +320,31 @@ private slots:
         QVERIFY(unlocksOk);
         QVERIFY(unlocks.contains(1001));
         QVERIFY(unlocks.contains(2001));
+    }
+
+    void testLocalizationAndTranslatorCatalog() {
+        QCOMPARE(JsonTranslator::resolveEffectiveLanguage(QStringLiteral("auto"), QStringLiteral("pt_BR")),
+                 QStringLiteral("pt_BR"));
+        QCOMPARE(JsonTranslator::resolveEffectiveLanguage(QStringLiteral("auto"), QStringLiteral("en_US")),
+                 QStringLiteral("en"));
+        QCOMPARE(JsonTranslator::resolveEffectiveLanguage(QStringLiteral("en"), QStringLiteral("pt_BR")),
+                 QStringLiteral("en"));
+        QCOMPARE(JsonTranslator::resolveEffectiveLanguage(QStringLiteral("pt_BR"), QStringLiteral("en_US")),
+                 QStringLiteral("pt_BR"));
+
+        QCOMPARE(JsonTranslator::retroArchLanguageCode(QStringLiteral("en")), 0);
+        QCOMPARE(JsonTranslator::retroArchLanguageCode(QStringLiteral("pt_BR")), 7);
+
+        JsonTranslator trPt;
+        QVERIFY(trPt.loadFromResource(QStringLiteral(":/translations/pt_BR.json")));
+        QVERIFY(!trPt.isEmpty());
+        QCOMPARE(trPt.translate("rGBA", "Open ROM..."), QStringLiteral("Abrir ROM..."));
+        QCOMPARE(trPt.translate("rGBA", "Hardcore confirmed"), QStringLiteral("Hardcore confirmado"));
+        QCOMPARE(trPt.translate("rGBA", "! Missable Only (%1)"), QStringLiteral("! Somente perdíveis (%1)"));
+
+        RetroArchSessionConfig cfg;
+        cfg.retroArchLanguage = 7;
+        QVERIFY(ConfigBuilder::renderSessionConfig(cfg).contains(QStringLiteral("user_language = \"7\"")));
     }
 
     void testUdpLoopbackCommandDelivery() {

@@ -24,7 +24,7 @@ enum class InputAction {
 };
 
 struct InputConfig {
-    // Valores no formato de tecla do RetroArch ("up", "z", "backspace", "space", "tab", ...)
+    // Values in RetroArch key naming format ("up", "z", "backspace", "space", "tab", ...)
     QMap<InputAction, QString> bindings;
     bool gamepadEnabled = true;
     int gamepadIndex = 0;
@@ -42,7 +42,7 @@ struct InputConfig {
     QString keyFor(InputAction action) const;
     void setKey(InputAction action, const QString& raKey);
 
-    // Retorna lista de pares de acoes em conflito (mesma tecla atribuida a mais de uma acao)
+    // Returns keys bound to more than one action
     QMap<QString, QList<InputAction>> findConflicts() const;
 
     QJsonObject toJson() const;

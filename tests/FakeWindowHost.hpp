@@ -113,7 +113,7 @@ public:
     bool shouldStart = true;
     bool running = false;
     qint64 fakePid = 4242;
-    QString fakeError = QStringLiteral("Erro simulado ao iniciar");
+    QString fakeError = QStringLiteral("Simulated process start error");
     QString lastProgram;
     QStringList lastArgs;
     int startCalls = 0;

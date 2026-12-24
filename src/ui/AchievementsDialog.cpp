@@ -1,6 +1,7 @@
 #include "ui/AchievementsDialog.hpp"
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -35,13 +36,13 @@ QString toggleButtonStyle(const QString& accentHex) {
 
 QString typeTagLabel(const QString& type) {
     if (type == QStringLiteral("missable")) {
-        return QStringLiteral("Perdível");
+        return QCoreApplication::translate("rGBA", "Missable");
     }
     if (type == QStringLiteral("progression")) {
-        return QStringLiteral("Progressão");
+        return QCoreApplication::translate("rGBA", "Progression");
     }
     if (type == QStringLiteral("win_condition")) {
-        return QStringLiteral("Vitória");
+        return QCoreApplication::translate("rGBA", "Win Condition");
     }
     return {};
 }
@@ -69,7 +70,7 @@ QString typeTagStyle(const QString& type) {
 
 AchievementsDialog::AchievementsDialog(QWidget* parent)
     : QDialog(parent), m_client(new RetroAchievementsClient(this)) {
-    setWindowTitle(QStringLiteral("Conquistas — rGBA"));
+    setWindowTitle(tr("Achievements — rGBA"));
     resize(780, 620);
 
     connect(m_client, &RetroAchievementsClient::gameAchievementsLoaded,
@@ -80,7 +81,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     auto* root = new QVBoxLayout(this);
     root->setSpacing(10);
 
-    // Cabecalho do jogo
+    // Game header
     auto* headerRow = new QHBoxLayout();
     headerRow->setSpacing(12);
 
@@ -95,7 +96,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     titleCol->setSpacing(3);
 
     auto* titleTopRow = new QHBoxLayout();
-    m_gameTitleLabel = new QLabel(QStringLiteral("Conquistas do jogo"), this);
+    m_gameTitleLabel = new QLabel(tr("Game Achievements"), this);
     QFont titleFont = m_gameTitleLabel->font();
     titleFont.setPointSize(titleFont.pointSize() + 3);
     titleFont.setBold(true);
@@ -106,7 +107,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     titleTopRow->addWidget(m_modeBadgeLabel);
     titleCol->addLayout(titleTopRow);
 
-    m_summaryLabel = new QLabel(QStringLiteral("Abra uma ROM reconhecida para ver as conquistas."), this);
+    m_summaryLabel = new QLabel(tr("Open a recognized ROM to view achievements."), this);
     titleCol->addWidget(m_summaryLabel);
 
     m_progressBar = new QProgressBar(this);
@@ -120,11 +121,11 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
 
     auto* btnCol = new QVBoxLayout();
     btnCol->setSpacing(6);
-    m_refreshBtn = new QPushButton(QStringLiteral("Atualizar"), this);
-    m_subsetsBtn = new QPushButton(QStringLiteral("Configurar Subsets..."), this);
-    m_subsetsBtn->setToolTip(QStringLiteral(
-        "Abre a página do jogo no RetroAchievements para ativar/desativar subsets oficiais (Opt-In/Opt-Out).\n"
-        "Após alterar no site, clique em Atualizar e use Emulação → Reabrir sessão (Ctrl+Shift+R)."));
+    m_refreshBtn = new QPushButton(tr("Refresh"), this);
+    m_subsetsBtn = new QPushButton(tr("Configure Subsets..."), this);
+    m_subsetsBtn->setToolTip(tr(
+        "Opens the game page on RetroAchievements to opt in/out of official subsets.\n"
+        "After changing subsets on the website, click Refresh and use Emulation → Reopen Session (Ctrl+Shift+R)."));
     m_subsetsBtn->setEnabled(false);
 
     connect(m_refreshBtn, &QPushButton::clicked, this, &AchievementsDialog::refresh);
@@ -136,7 +137,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
 
     root->addLayout(headerRow);
 
-    // Linha 1 de filtros: Conjunto (Base/Subsets) + Busca por nome/descricao
+    // Filter row 1: Set/Subset switcher + Search box
     auto* topFilterRow = new QHBoxLayout();
     topFilterRow->setSpacing(8);
 
@@ -149,34 +150,34 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     });
 
     m_searchEdit = new QLineEdit(this);
-    m_searchEdit->setPlaceholderText(QStringLiteral("Buscar conquista por título ou descrição..."));
+    m_searchEdit->setPlaceholderText(tr("Search achievements by title or description..."));
     m_searchEdit->setClearButtonEnabled(true);
     connect(m_searchEdit, &QLineEdit::textChanged, this, &AchievementsDialog::rebuildList);
 
-    topFilterRow->addWidget(new QLabel(QStringLiteral("Conjunto:"), this));
+    topFilterRow->addWidget(new QLabel(tr("Set:"), this));
     topFilterRow->addWidget(m_setCombo);
     topFilterRow->addWidget(m_searchEdit, 1);
     root->addLayout(topFilterRow);
 
-    // Linha 2 de filtros (estilo RetroAchievements): Ordenar + 2 botoes toggle combinaveis
+    // Filter row 2 (RetroAchievements style): Sort dropdown + 2 combinable toggles
     auto* controlsRow = new QHBoxLayout();
     controlsRow->setSpacing(8);
 
     m_sortCombo = new QComboBox(this);
-    m_sortCombo->addItem(QStringLiteral("↑ Ordem padrão"), SortDefault);
-    m_sortCombo->addItem(QStringLiteral("↑ Desbloqueadas primeiro"), SortUnlockedFirst);
-    m_sortCombo->addItem(QStringLiteral("↓ Bloqueadas primeiro"), SortLockedFirst);
-    m_sortCombo->addItem(QStringLiteral("↓ Pontos (maior → menor)"), SortPointsDesc);
-    m_sortCombo->addItem(QStringLiteral("↑ Pontos (menor → maior)"), SortPointsAsc);
-    m_sortCombo->addItem(QStringLiteral("↑ Título (A → Z)"), SortTitleAsc);
+    m_sortCombo->addItem(tr("↑ Default order"), SortDefault);
+    m_sortCombo->addItem(tr("↑ Unlocked first"), SortUnlockedFirst);
+    m_sortCombo->addItem(tr("↓ Locked first"), SortLockedFirst);
+    m_sortCombo->addItem(tr("↓ Points (high → low)"), SortPointsDesc);
+    m_sortCombo->addItem(tr("↑ Points (low → high)"), SortPointsAsc);
+    m_sortCombo->addItem(tr("↑ Title (A → Z)"), SortTitleAsc);
     connect(m_sortCombo, &QComboBox::currentIndexChanged, this, &AchievementsDialog::rebuildList);
 
-    m_missableOnlyBtn = new QPushButton(QStringLiteral("! Somente perdíveis"), this);
+    m_missableOnlyBtn = new QPushButton(tr("! Missable Only"), this);
     m_missableOnlyBtn->setCheckable(true);
     m_missableOnlyBtn->setStyleSheet(toggleButtonStyle(QStringLiteral("#e5c07b")));
     connect(m_missableOnlyBtn, &QPushButton::toggled, this, &AchievementsDialog::rebuildList);
 
-    m_lockedOnlyBtn = new QPushButton(QStringLiteral("Somente bloqueadas"), this);
+    m_lockedOnlyBtn = new QPushButton(tr("Locked Only"), this);
     m_lockedOnlyBtn->setCheckable(true);
     m_lockedOnlyBtn->setStyleSheet(toggleButtonStyle(QStringLiteral("#61afef")));
     connect(m_lockedOnlyBtn, &QPushButton::toggled, this, &AchievementsDialog::rebuildList);
@@ -217,7 +218,7 @@ void AchievementsDialog::setSessionContext(const QString& username,
 
     if (!sameGame) {
         m_data = GameAchievementsData{};
-        m_gameTitleLabel->setText(fallbackTitle.isEmpty() ? QStringLiteral("Conquistas do jogo") : fallbackTitle);
+        m_gameTitleLabel->setText(fallbackTitle.isEmpty() ? tr("Game Achievements") : fallbackTitle);
         refresh();
     }
 }
@@ -263,7 +264,7 @@ void AchievementsDialog::markAchievementUnlocked(int achievementId) {
 void AchievementsDialog::refresh() {
     m_refreshBtn->setEnabled(false);
     m_statusBanner->setStyleSheet(QString());
-    m_statusBanner->setText(QStringLiteral("Carregando conquistas e subsets oficiais do RetroAchievements..."));
+    m_statusBanner->setText(tr("Loading achievements and official subsets from RetroAchievements..."));
     m_statusBanner->show();
 
     m_client->fetchGameAchievements(m_username, m_token, m_romHash, m_gameId);
@@ -278,7 +279,7 @@ void AchievementsDialog::onDataLoaded(const GameAchievementsData& data) {
         m_listWidget->clear();
         m_setCombo->clear();
         m_progressBar->setValue(0);
-        m_summaryLabel->setText(QStringLiteral("Não foi possível carregar as conquistas."));
+        m_summaryLabel->setText(tr("Could not load achievements."));
         m_statusBanner->setStyleSheet(QStringLiteral("color: #e06c75;"));
         m_statusBanner->setText(data.errorMessage);
         m_statusBanner->show();
@@ -290,7 +291,7 @@ void AchievementsDialog::onDataLoaded(const GameAchievementsData& data) {
     }
     m_subsetsBtn->setEnabled(m_gameId > 0);
     m_gameTitleLabel->setText(data.title.isEmpty() ? m_fallbackTitle : data.title);
-    setWindowTitle(QStringLiteral("Conquistas — %1").arg(m_gameTitleLabel->text()));
+    setWindowTitle(tr("Achievements — %1").arg(m_gameTitleLabel->text()));
 
     if (!data.imageIconUrl.isEmpty()) {
         const QPixmap cached = m_client->cachedBadge(data.imageIconUrl);
@@ -305,8 +306,7 @@ void AchievementsDialog::onDataLoaded(const GameAchievementsData& data) {
     if (data.sets.size() > 1) {
         m_statusBanner->setStyleSheet(QStringLiteral("color: #61afef;"));
         m_statusBanner->setText(
-            QStringLiteral("Multiset ativo: %1 conjuntos carregados (Base Set + subsets oficiais).")
-                .arg(data.sets.size()));
+            tr("Multiset active: %1 sets loaded (Base Set + official subsets).").arg(data.sets.size()));
         m_statusBanner->show();
     } else {
         m_statusBanner->hide();
@@ -327,7 +327,7 @@ void AchievementsDialog::populateSetSelector() {
 
     if (m_data.sets.size() > 1) {
         m_setCombo->addItem(
-            QStringLiteral("Todos os sets ativos (%1/%2)")
+            tr("All active sets (%1/%2)")
                 .arg(m_data.unlockedHardcoreCount())
                 .arg(m_data.totalAchievements()),
             -1);
@@ -382,7 +382,7 @@ void AchievementsDialog::updateHeaderSummary() {
     m_progressBar->setValue(pct);
     m_progressBar->setFormat(QStringLiteral("%1% (%2/%3)").arg(pct).arg(unlocked).arg(total));
     m_summaryLabel->setText(
-        QStringLiteral("%1 de %2 conquistas Hardcore · %3 / %4 pontos")
+        tr("%1 of %2 Hardcore achievements · %3 / %4 points")
             .arg(unlocked)
             .arg(total)
             .arg(earnedPts)
@@ -411,8 +411,8 @@ void AchievementsDialog::updateToggleLabels() {
         }
     }
 
-    m_missableOnlyBtn->setText(QStringLiteral("! Somente perdíveis (%1)").arg(missableCount));
-    m_lockedOnlyBtn->setText(QStringLiteral("Somente bloqueadas (%1)").arg(lockedCount));
+    m_missableOnlyBtn->setText(tr("! Missable Only (%1)").arg(missableCount));
+    m_lockedOnlyBtn->setText(tr("Locked Only (%1)").arg(lockedCount));
 }
 
 void AchievementsDialog::rebuildList() {
@@ -562,7 +562,7 @@ QWidget* AchievementsDialog::createAchievementRowWidget(const AchievementItem& i
     titleLbl->setFont(tf);
     topLine->addWidget(titleLbl);
 
-    auto* ptsLbl = new QLabel(QStringLiteral("(%1 pts)").arg(item.points), container);
+    auto* ptsLbl = new QLabel(tr("(%1 pts)").arg(item.points), container);
     ptsLbl->setStyleSheet(QStringLiteral("color: #9aa0a6;"));
     topLine->addWidget(ptsLbl);
 
@@ -591,7 +591,7 @@ QWidget* AchievementsDialog::createAchievementRowWidget(const AchievementItem& i
         stateLbl->setText(QStringLiteral("Softcore"));
         stateLbl->setStyleSheet(QStringLiteral("color: #e5c07b; font-weight: bold;"));
     } else {
-        stateLbl->setText(QStringLiteral("Bloqueada"));
+        stateLbl->setText(tr("Locked"));
         stateLbl->setStyleSheet(QStringLiteral("color: #7f848e;"));
     }
     topLine->addWidget(stateLbl);

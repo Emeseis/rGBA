@@ -4,8 +4,8 @@
 
 namespace rgba {
 
-// Implementacao temporaria para compilacao da base comum no Windows x64 durante a fase Linux.
-// Sera substituida pelo Win32WindowHost real na etapa W2.
+// Temporary placeholder for Windows x64 compilation during the Linux phase.
+// Replaced by the native HWND Win32WindowHost implementation in stage W2.
 class StubWin32WindowHost final : public WindowHost {
     Q_OBJECT
 

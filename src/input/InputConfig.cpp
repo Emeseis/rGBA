@@ -1,8 +1,15 @@
 #include "input/InputConfig.hpp"
 
+#include <QCoreApplication>
 #include <QKeySequence>
 
 namespace rgba {
+
+namespace {
+QString trInput(const char* text) {
+    return QCoreApplication::translate("rGBA", text);
+}
+} // namespace
 
 InputConfig InputConfig::defaults() {
     InputConfig cfg;
@@ -43,29 +50,29 @@ QList<InputAction> InputConfig::allActions() {
 QString InputConfig::actionLabel(InputAction action) {
     switch (action) {
     case InputAction::Up:
-        return QStringLiteral("Direcional Cima");
+        return trInput("D-Pad Up");
     case InputAction::Down:
-        return QStringLiteral("Direcional Baixo");
+        return trInput("D-Pad Down");
     case InputAction::Left:
-        return QStringLiteral("Direcional Esquerda");
+        return trInput("D-Pad Left");
     case InputAction::Right:
-        return QStringLiteral("Direcional Direita");
+        return trInput("D-Pad Right");
     case InputAction::ButtonA:
-        return QStringLiteral("Botão A");
+        return trInput("Button A");
     case InputAction::ButtonB:
-        return QStringLiteral("Botão B");
+        return trInput("Button B");
     case InputAction::ButtonL:
-        return QStringLiteral("Botão L");
+        return trInput("Button L");
     case InputAction::ButtonR:
-        return QStringLiteral("Botão R");
+        return trInput("Button R");
     case InputAction::Start:
-        return QStringLiteral("Start");
+        return trInput("Start");
     case InputAction::Select:
-        return QStringLiteral("Select");
+        return trInput("Select");
     case InputAction::FastForwardHold:
-        return QStringLiteral("Avanço rápido (segurar)");
+        return trInput("Fast-Forward (hold)");
     case InputAction::FastForwardToggle:
-        return QStringLiteral("Avanço rápido (alternar)");
+        return trInput("Fast-Forward (toggle)");
     }
     return {};
 }
@@ -213,19 +220,19 @@ QString InputConfig::qtKeyToRetroArchName(int qtKey) {
 QString InputConfig::displayNameForRetroArchKey(const QString& raKey) {
     const QString k = raKey.trimmed().toLower();
     if (k.isEmpty() || k == QStringLiteral("nul")) {
-        return QStringLiteral("(Nenhuma)");
+        return trInput("(None)");
     }
     if (k == QStringLiteral("up")) {
-        return QStringLiteral("Seta ↑");
+        return trInput("Arrow ↑");
     }
     if (k == QStringLiteral("down")) {
-        return QStringLiteral("Seta ↓");
+        return trInput("Arrow ↓");
     }
     if (k == QStringLiteral("left")) {
-        return QStringLiteral("Seta ←");
+        return trInput("Arrow ←");
     }
     if (k == QStringLiteral("right")) {
-        return QStringLiteral("Seta →");
+        return trInput("Arrow →");
     }
     if (k == QStringLiteral("enter")) {
         return QStringLiteral("Enter");
@@ -234,7 +241,7 @@ QString InputConfig::displayNameForRetroArchKey(const QString& raKey) {
         return QStringLiteral("Backspace");
     }
     if (k == QStringLiteral("space")) {
-        return QStringLiteral("Espaço");
+        return trInput("Space");
     }
     if (k == QStringLiteral("tab")) {
         return QStringLiteral("Tab");

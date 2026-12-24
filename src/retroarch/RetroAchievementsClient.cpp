@@ -207,7 +207,7 @@ void RetroAchievementsClient::fetchGameAchievements(const QString& username,
     m_softcoreUnlocks.clear();
 
     if (username.trimmed().isEmpty() || token.trimmed().isEmpty()) {
-        m_pendingData.errorMessage = QStringLiteral("Configure e valide sua conta do RetroAchievements primeiro.");
+        m_pendingData.errorMessage = tr("Configure and verify your RetroAchievements account first.");
         emit gameAchievementsLoaded(m_pendingData);
         return;
     }
@@ -217,8 +217,7 @@ void RetroAchievementsClient::fetchGameAchievements(const QString& username,
             startLegacyPatchFallback(username, token, fallbackGameId);
             return;
         }
-        m_pendingData.errorMessage = QStringLiteral(
-            "Aguardando o RetroArch identificar o jogo e o hash MD5 da ROM.");
+        m_pendingData.errorMessage = tr("Waiting for RetroArch to identify the game and ROM MD5 hash.");
         emit gameAchievementsLoaded(m_pendingData);
         return;
     }
@@ -236,7 +235,7 @@ void RetroAchievementsClient::fetchGameAchievements(const QString& username,
                 const QByteArray body = reply->readAll();
                 if (reply->error() != QNetworkReply::NoError && body.isEmpty()) {
                     GameAchievementsData errData;
-                    errData.errorMessage = QStringLiteral("Erro de rede ao consultar conquistas: %1")
+                    errData.errorMessage = tr("Network error fetching achievements: %1")
                                                .arg(reply->errorString());
                     emit gameAchievementsLoaded(errData);
                     return;
@@ -273,7 +272,7 @@ void RetroAchievementsClient::startLegacyPatchFallback(const QString& username,
         const QByteArray body = reply->readAll();
         if (reply->error() != QNetworkReply::NoError && body.isEmpty()) {
             GameAchievementsData errData;
-            errData.errorMessage = QStringLiteral("Erro de rede ao consultar conquistas: %1")
+            errData.errorMessage = tr("Network error fetching achievements: %1")
                                        .arg(reply->errorString());
             emit gameAchievementsLoaded(errData);
             return;
@@ -358,7 +357,7 @@ GameAchievementsData RetroAchievementsClient::parseAchievementSetsResponse(const
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        data.errorMessage = QStringLiteral("Resposta JSON inválida do RetroAchievements.");
+        data.errorMessage = tr("Invalid JSON response from RetroAchievements.");
         return data;
     }
 
@@ -366,12 +365,12 @@ GameAchievementsData RetroAchievementsClient::parseAchievementSetsResponse(const
     if (!root.value(QStringLiteral("Success")).toBool(false)) {
         data.errorMessage = root.value(QStringLiteral("Error")).toString();
         if (data.errorMessage.isEmpty()) {
-            data.errorMessage = QStringLiteral("O RetroAchievements não retornou conquistas para esta ROM.");
+            data.errorMessage = tr("RetroAchievements returned no achievements for this ROM.");
         }
         return data;
     }
 
-    // Formato moderno multiset/subsets (r=achievementsets)
+    // Modern multiset/subsets format (r=achievementsets)
     if (root.contains(QStringLiteral("Sets")) && root.value(QStringLiteral("Sets")).isArray()) {
         data.gameId = root.value(QStringLiteral("GameId")).toInt(
             root.value(QStringLiteral("GameID")).toInt(root.value(QStringLiteral("ID")).toInt(0)));
@@ -411,12 +410,12 @@ GameAchievementsData RetroAchievementsClient::parseAchievementSetsResponse(const
 
         data.success = !data.sets.isEmpty();
         if (!data.success) {
-            data.errorMessage = QStringLiteral("Nenhum conjunto de conquistas ativo foi retornado para este jogo.");
+            data.errorMessage = tr("No active achievement sets were returned for this game.");
         }
         return data;
     }
 
-    // Formato legado (r=patch -> PatchData)
+    // Legacy format (r=patch -> PatchData)
     if (root.contains(QStringLiteral("PatchData")) && root.value(QStringLiteral("PatchData")).isObject()) {
         const QJsonObject pd = root.value(QStringLiteral("PatchData")).toObject();
         data.gameId = pd.value(QStringLiteral("ID")).toInt(0);
@@ -436,12 +435,12 @@ GameAchievementsData RetroAchievementsClient::parseAchievementSetsResponse(const
             data.sets.append(baseSet);
             data.success = true;
         } else {
-            data.errorMessage = QStringLiteral("Este jogo não possui conquistas oficiais.");
+            data.errorMessage = tr("This game has no official achievements.");
         }
         return data;
     }
 
-    data.errorMessage = QStringLiteral("Formato de resposta de conquistas não reconhecido.");
+    data.errorMessage = tr("Unrecognized achievements response format.");
     return data;
 }
 

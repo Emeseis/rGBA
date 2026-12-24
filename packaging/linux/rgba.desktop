@@ -2,8 +2,10 @@
 Type=Application
 Version=1.0
 Name=rGBA
-GenericName=Emulador de Game Boy Advance
-Comment=Frontend desktop estilo mGBA com suporte a RetroAchievements Hardcore
+GenericName=Game Boy Advance Emulator
+GenericName[pt_BR]=Emulador de Game Boy Advance
+Comment=mGBA-inspired desktop frontend with RetroAchievements Hardcore support
+Comment[pt_BR]=Frontend desktop estilo mGBA com suporte a RetroAchievements Hardcore
 Exec=@RGBA_EXEC@ %f
 Icon=rgba
 Terminal=false

@@ -5,8 +5,7 @@ namespace rgba {
 StubWin32WindowHost::StubWin32WindowHost(QObject* parent) : WindowHost(parent) {}
 
 void StubWin32WindowHost::attachToProcess(qint64 /*pid*/, QWidget* /*hostParent*/) {
-    emit attachFailed(QStringLiteral(
-        "Win32WindowHost ainda nao implementado (previsto para a etapa W2)."));
+    emit attachFailed(tr("Win32WindowHost is not implemented yet (planned for Windows stage W2)."));
 }
 
 void StubWin32WindowHost::detach() {}
@@ -18,7 +17,7 @@ bool StubWin32WindowHost::isAttached() const {
 }
 
 QString StubWin32WindowHost::backendName() const {
-    return QStringLiteral("Win32 (stub - etapa W2)");
+    return QStringLiteral("Win32 (stub - stage W2)");
 }
 
 } // namespace rgba

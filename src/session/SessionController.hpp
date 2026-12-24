@@ -20,7 +20,7 @@ class QWidget;
 
 namespace rgba {
 
-// Abstracao leve de processo filho para permitir testes deterministicos (P2) sem RetroArch real.
+// Lightweight child-process abstraction enabling deterministic tests (P2) without real RetroArch.
 class ISessionProcess : public QObject {
     Q_OBJECT
 

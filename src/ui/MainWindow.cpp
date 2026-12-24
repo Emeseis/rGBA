@@ -1,4 +1,5 @@
 #include "ui/MainWindow.hpp"
+#include "i18n/JsonTranslator.hpp"
 #include "ui/AchievementsDialog.hpp"
 #include "ui/SettingsDialog.hpp"
 
@@ -44,7 +45,7 @@ void AspectRatioHost::setEmbeddedWidget(QWidget* widget) {
         m_embedded->setParent(this);
         layoutEmbedded();
         m_embedded->show();
-        // Re-sincroniza apos o KWin/XWayland concluir o reparenting e o swapchain inicial
+        // Re-sync after KWin/XWayland finishes reparenting and initial swapchain creation
         QTimer::singleShot(60, this, &AspectRatioHost::forceRelayout);
         QTimer::singleShot(250, this, &AspectRatioHost::forceRelayout);
     }
@@ -130,7 +131,7 @@ MainWindow::MainWindow(WindowHost* windowHost, QWidget* parent)
     if (m_settings.defaultScale >= 1 && m_settings.defaultScale <= 5) {
         applyScaleMultiplier(m_settings.defaultScale);
     } else {
-        // Automatico: tenta 5x (1200x800) se couber confortavelmente na tela; senao usa 3x (720x480)
+        // Automatic: prefer 5x (1200x800) if it fits comfortably on screen; otherwise 3x (720x480)
         const QScreen* screen = QGuiApplication::primaryScreen();
         if (screen != nullptr && screen->availableSize().width() >= 1260 && screen->availableSize().height() >= 900) {
             applyScaleMultiplier(5);
@@ -164,11 +165,11 @@ void MainWindow::setupUi() {
     titleLabel->setAlignment(Qt::AlignCenter);
 
     auto* hintLabel = new QLabel(
-        QStringLiteral("Use Arquivo → Abrir ROM (Ctrl+O) ou arraste um arquivo .gba para esta janela."),
+        tr("Use File → Open ROM (Ctrl+O) or drag and drop a .gba file onto this window."),
         m_emptyPage);
     hintLabel->setAlignment(Qt::AlignCenter);
 
-    auto* openBtn = new QPushButton(QStringLiteral("Abrir ROM..."), m_emptyPage);
+    auto* openBtn = new QPushButton(tr("Open ROM..."), m_emptyPage);
     openBtn->setMinimumWidth(180);
     connect(openBtn, &QPushButton::clicked, this, &MainWindow::openRomDialog);
 
@@ -203,58 +204,58 @@ void MainWindow::setupMenus() {
         }
     };
 
-    // Arquivo
-    QMenu* fileMenu = menuBar()->addMenu(QStringLiteral("&Arquivo"));
+    // File
+    QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
     connect(fileMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
-    m_actionOpenRom = fileMenu->addAction(QStringLiteral("Abrir &ROM..."), this, &MainWindow::openRomDialog);
+    m_actionOpenRom = fileMenu->addAction(tr("Open &ROM..."), this, &MainWindow::openRomDialog);
     m_actionOpenRom->setShortcut(QKeySequence::Open);
 
-    m_recentMenu = fileMenu->addMenu(QStringLiteral("Abrir &recentes"));
+    m_recentMenu = fileMenu->addMenu(tr("Open &Recent"));
 
-    m_actionCloseGame = fileMenu->addAction(QStringLiteral("&Fechar jogo"), this, &MainWindow::closeCurrentGame);
+    m_actionCloseGame = fileMenu->addAction(tr("&Close Game"), this, &MainWindow::closeCurrentGame);
     m_actionCloseGame->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
     m_actionCloseGame->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionCloseGame);
 
     fileMenu->addSeparator();
-    QAction* quitAction = fileMenu->addAction(QStringLiteral("&Sair"), this, &QWidget::close);
+    QAction* quitAction = fileMenu->addAction(tr("&Exit"), this, &QWidget::close);
     quitAction->setShortcut(QKeySequence::Quit);
     quitAction->setShortcutContext(Qt::ApplicationShortcut);
     addAction(quitAction);
 
-    // Emulacao
-    QMenu* emuMenu = menuBar()->addMenu(QStringLiteral("&Emulação"));
+    // Emulation
+    QMenu* emuMenu = menuBar()->addMenu(tr("&Emulation"));
     connect(emuMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
-    m_actionPause = emuMenu->addAction(QStringLiteral("&Pausar / Continuar"), this, &MainWindow::togglePause);
+    m_actionPause = emuMenu->addAction(tr("&Pause / Resume"), this, &MainWindow::togglePause);
     m_actionPause->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_P));
     m_actionPause->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionPause);
 
-    m_actionReset = emuMenu->addAction(QStringLiteral("&Reiniciar"), this, &MainWindow::resetGame);
+    m_actionReset = emuMenu->addAction(tr("&Reset"), this, &MainWindow::resetGame);
     m_actionReset->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     m_actionReset->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionReset);
 
     m_actionReopenSession = emuMenu->addAction(
-        QStringLiteral("Reabrir &sessão"), this, &MainWindow::reopenCurrentSession);
+        tr("Reopen &Session"), this, &MainWindow::reopenCurrentSession);
     m_actionReopenSession->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
     m_actionReopenSession->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionReopenSession);
 
     emuMenu->addSeparator();
     m_actionFastForward = emuMenu->addAction(
-        QStringLiteral("Alternar &avanço rápido"), this, &MainWindow::toggleFastForward);
+        tr("Toggle &Fast-Forward"), this, &MainWindow::toggleFastForward);
     emuMenu->addAction(
-        QStringLiteral("Configurar &velocidade..."), this,
+        tr("Configure &Speed..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabSpeed); });
 
     // Audio/Video
-    QMenu* avMenu = menuBar()->addMenu(QStringLiteral("Áudio/&Vídeo"));
+    QMenu* avMenu = menuBar()->addMenu(tr("Audio/&Video"));
     connect(avMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
-    QMenu* scaleMenu = avMenu->addMenu(QStringLiteral("Escala da janela"));
+    QMenu* scaleMenu = avMenu->addMenu(tr("Window Scale"));
     for (int scale = 1; scale <= 5; ++scale) {
         const QString label = QStringLiteral("%1× (%2 × %3)")
                                   .arg(scale)
@@ -264,11 +265,11 @@ void MainWindow::setupMenus() {
     }
 
     m_actionFullscreen = avMenu->addAction(
-        QStringLiteral("&Tela cheia"), this, &MainWindow::toggleFullscreenMode);
+        tr("&Fullscreen"), this, &MainWindow::toggleFullscreenMode);
     m_actionFullscreen->setShortcut(QKeySequence(Qt::Key_F11));
     m_actionFullscreen->setShortcutContext(Qt::ApplicationShortcut);
     m_actionFullscreen->setCheckable(true);
-    // Registra na MainWindow para continuar funcionando mesmo com a barra de menus oculta em tela cheia
+    // Register on MainWindow so it remains active even when the menu bar is hidden in fullscreen
     addAction(m_actionFullscreen);
 
     auto* altEnterFullscreen = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Return), this);
@@ -284,12 +285,12 @@ void MainWindow::setupMenus() {
     });
 
     avMenu->addSeparator();
-    m_actionMute = avMenu->addAction(QStringLiteral("&Mudo"), this, &MainWindow::toggleMute);
+    m_actionMute = avMenu->addAction(tr("&Mute"), this, &MainWindow::toggleMute);
     m_actionMute->setCheckable(true);
     m_actionMute->setChecked(m_settings.muteAudioOnStart);
 
     m_actionShowFps = avMenu->addAction(
-        QStringLiteral("Mostrar contador de &FPS no jogo"), this, [this](bool checked) {
+        tr("Show In-Game &FPS Counter"), this, [this](bool checked) {
             m_settings.showFpsCounter = checked;
             m_settings.save();
             if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
@@ -300,7 +301,7 @@ void MainWindow::setupMenus() {
     m_actionShowFps->setChecked(m_settings.showFpsCounter);
 
     avMenu->addSeparator();
-    QMenu* driverMenu = avMenu->addMenu(QStringLiteral("Driver de vídeo (próxima sessão)"));
+    QMenu* driverMenu = avMenu->addMenu(tr("Video Driver (next session)"));
     m_videoDriverGroup = new QActionGroup(this);
     m_videoDriverGroup->setExclusive(true);
 
@@ -321,42 +322,42 @@ void MainWindow::setupMenus() {
         });
     }
 
-    // Ferramentas (estilo mGBA)
-    QMenu* toolsMenu = menuBar()->addMenu(QStringLiteral("&Ferramentas"));
+    // Tools (mGBA-style)
+    QMenu* toolsMenu = menuBar()->addMenu(tr("&Tools"));
     connect(toolsMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
     QAction* settingsAction = toolsMenu->addAction(
-        QStringLiteral("&Configurações..."), this,
+        tr("&Settings..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabRetroAchievements); });
     settingsAction->setShortcut(QKeySequence::Preferences);
 
-    // Conquistas
-    QMenu* achMenu = menuBar()->addMenu(QStringLiteral("&Conquistas"));
+    // Achievements
+    QMenu* achMenu = menuBar()->addMenu(tr("&Achievements"));
     connect(achMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
     m_actionShowAchievements = achMenu->addAction(
-        QStringLiteral("&Ver conquistas e subsets do jogo..."),
+        tr("&View Game Achievements & Subsets..."),
         this, &MainWindow::openAchievementsDialog);
     m_actionShowAchievements->setShortcut(QKeySequence(Qt::Key_F2));
     m_actionShowAchievements->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionShowAchievements);
 
     achMenu->addAction(
-        QStringLiteral("&Configurar conta RetroAchievements..."), this,
+        tr("&Configure RetroAchievements Account..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabRetroAchievements); });
     achMenu->addSeparator();
 
     m_actionRetroArchMenu = achMenu->addAction(
-        QStringLiteral("Abrir menu interno do RetroArch"),
+        tr("Open Internal RetroArch Menu"),
         this, &MainWindow::openRetroArchMenu);
     m_actionRetroArchMenu->setShortcut(QKeySequence(Qt::Key_F1));
 
-    // Ajuda
-    QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("A&juda"));
+    // Help
+    QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
     connect(helpMenu, &QMenu::aboutToHide, this, restoreGameFocus);
 
-    helpMenu->addAction(QStringLiteral("&Diagnóstico da sessão..."), this, &MainWindow::showDiagnosticsDialog);
-    helpMenu->addAction(QStringLiteral("&Sobre o rGBA"), this, &MainWindow::showAboutDialog);
+    helpMenu->addAction(tr("Session &Diagnostics..."), this, &MainWindow::showDiagnosticsDialog);
+    helpMenu->addAction(tr("&About rGBA"), this, &MainWindow::showAboutDialog);
 }
 
 RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) const {
@@ -370,6 +371,7 @@ RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) co
     cfg.joypadAutoconfigDir = AppPaths::findJoypadAutoconfigDir();
     cfg.videoDriver = m_settings.videoDriver;
     cfg.udpPort = UdpCommandClient::pickAvailablePort();
+    cfg.retroArchLanguage = JsonTranslator::retroArchLanguageCode(m_settings.effectiveLanguage());
     cfg.muteAudio = m_actionMute->isChecked();
     cfg.showFpsCounter = m_settings.showFpsCounter;
     cfg.enableCheevos = m_settings.enableCheevos;
@@ -380,7 +382,7 @@ RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) co
     bool matchedBiosException = false;
     cfg.mgbaSkipBios = m_settings.shouldSkipBiosForRom(romPath, &matchedBiosException);
     cfg.biosExceptionApplied = matchedBiosException;
-    // Excecoes como Professor Oak Challenge exigem mgba_use_bios=ON + mgba_skip_bios=ON
+    // Per-game exceptions (e.g. Professor Oak Challenge) require mgba_use_bios=ON + mgba_skip_bios=ON
     cfg.mgbaUseBios = matchedBiosException ? true : m_settings.useBios;
     cfg.autoBackupSaves = m_settings.autoBackupSaves;
 
@@ -395,7 +397,7 @@ void MainWindow::rebuildRecentUi() {
     if (m_recentMenu != nullptr) {
         m_recentMenu->clear();
         if (m_settings.recentRoms.isEmpty()) {
-            QAction* emptyAct = m_recentMenu->addAction(QStringLiteral("(Nenhum jogo recente)"));
+            QAction* emptyAct = m_recentMenu->addAction(tr("(No recent games)"));
             emptyAct->setEnabled(false);
         } else {
             for (const QString& path : m_settings.recentRoms) {
@@ -407,7 +409,7 @@ void MainWindow::rebuildRecentUi() {
                 act->setStatusTip(path);
             }
             m_recentMenu->addSeparator();
-            m_recentMenu->addAction(QStringLiteral("Limpar lista"), this, [this]() {
+            m_recentMenu->addAction(tr("Clear list"), this, [this]() {
                 m_settings.clearRecentRoms();
                 m_settings.save();
                 rebuildRecentUi();
@@ -424,7 +426,7 @@ void MainWindow::rebuildRecentUi() {
         }
 
         if (!m_settings.recentRoms.isEmpty()) {
-            auto* header = new QLabel(QStringLiteral("Recentes:"), m_emptyPage);
+            auto* header = new QLabel(tr("Recent:"), m_emptyPage);
             header->setAlignment(Qt::AlignCenter);
             header->setStyleSheet(QStringLiteral("color: #9aa0a6; font-size: 11px;"));
             m_recentButtonsLayout->addWidget(header);
@@ -447,7 +449,7 @@ void MainWindow::rebuildRecentUi() {
 void MainWindow::openRomPath(const QString& romPath) {
     QString validationErr;
     if (!AppPaths::isValidRomFile(romPath, &validationErr)) {
-        QMessageBox::warning(this, QStringLiteral("ROM inválida — rGBA"), validationErr);
+        QMessageBox::warning(this, tr("Invalid ROM — rGBA"), validationErr);
         return;
     }
 
@@ -456,8 +458,8 @@ void MainWindow::openRomPath(const QString& romPath) {
     if (active) {
         const auto reply = QMessageBox::question(
             this,
-            QStringLiteral("Trocar jogo"),
-            QStringLiteral("Há uma partida aberta. Deseja encerrar a sessão atual e abrir \"%1\"?")
+            tr("Switch game"),
+            tr("A game is currently running. Close the current session and open \"%1\"?")
                 .arg(QFileInfo(romPath).fileName()));
         if (reply != QMessageBox::Yes) {
             m_session->focusGame();
@@ -482,9 +484,9 @@ void MainWindow::openRomPath(const QString& romPath) {
 void MainWindow::openRomDialog() {
     const QString romPath = QFileDialog::getOpenFileName(
         this,
-        QStringLiteral("Abrir ROM de Game Boy Advance"),
+        tr("Open Game Boy Advance ROM"),
         m_lastRomDir,
-        QStringLiteral("ROMs GBA (*.gba *.zip *.7z);;Todos os arquivos (*)"));
+        tr("GBA ROMs (*.gba *.zip *.7z);;All files (*)"));
 
     if (romPath.isEmpty()) {
         return;
@@ -507,8 +509,8 @@ void MainWindow::resetGame() {
     }
     const auto reply = QMessageBox::question(
         this,
-        QStringLiteral("Reiniciar jogo"),
-        QStringLiteral("Deseja reiniciar a partida atual? Progresso não salvo no jogo será perdido."));
+        tr("Reset game"),
+        tr("Reset the current game? Unsaved in-game progress will be lost."));
     if (reply == QMessageBox::Yes) {
         m_session->resetGame();
     }
@@ -521,9 +523,8 @@ void MainWindow::reopenCurrentSession() {
     }
     const auto reply = QMessageBox::question(
         this,
-        QStringLiteral("Reabrir sessão"),
-        QStringLiteral("Deseja encerrar e reabrir o RetroArch com a ROM atual? "
-                       "(Certifique-se de ter salvo dentro do jogo.)"));
+        tr("Reopen session"),
+        tr("Close and reopen RetroArch with the current ROM? (Make sure you saved in-game first.)"));
     if (reply == QMessageBox::Yes) {
         m_session->restartSession(buildSessionConfig(m_session->currentRomPath()), m_gameHost);
     } else {
@@ -549,9 +550,9 @@ void MainWindow::openAchievementsDialog() {
     if (!m_settings.hasCheevosCredentials()) {
         const auto reply = QMessageBox::question(
             this,
-            QStringLiteral("Conta RetroAchievements não configurada"),
-            QStringLiteral("Conecte sua conta do RetroAchievements para ver as conquistas e subsets.\n\n"
-                           "Deseja abrir a configuração da conta agora?"));
+            tr("RetroAchievements account not configured"),
+            tr("Connect your RetroAchievements account to view achievements and subsets.\n\n"
+               "Open account settings now?"));
         if (reply == QMessageBox::Yes) {
             openSettingsDialog(SettingsDialog::TabRetroAchievements);
         }
@@ -620,7 +621,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
     m_settings = dialog.resultSettings();
     QString saveError;
     if (!m_settings.save(QString(), &saveError)) {
-        QMessageBox::warning(this, QStringLiteral("Erro ao salvar configurações"), saveError);
+        QMessageBox::warning(this, tr("Error saving settings"), saveError);
         return;
     }
 
@@ -635,6 +636,14 @@ void MainWindow::openSettingsDialog(int initialTab) {
         }
     }
 
+    const bool languageChanged = (m_settings.effectiveLanguage() != previous.effectiveLanguage());
+    if (languageChanged) {
+        QMessageBox::information(
+            this,
+            tr("Language changed"),
+            tr("Restart rGBA to apply the new interface language across all menus and windows."));
+    }
+
     const bool gameActive = (m_session->state() == SessionState::Running
                              || m_session->state() == SessionState::Paused);
     if (!gameActive) {
@@ -643,7 +652,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
     m_actionShowFps->setChecked(m_settings.showFpsCounter);
 
     if (gameActive) {
-        // 1) Aplica ao vivo sem reiniciar: contador de FPS e alteracao do FPS alvo quando ja em modo personalizado
+        // 1) Apply live without restarting: FPS counter and target FPS when already in custom speed mode
         if (m_settings.showFpsCounter != previous.showFpsCounter) {
             m_session->toggleFpsCounter();
         }
@@ -652,7 +661,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
             m_session->updateLiveTargetFps(m_settings.targetBaseFps);
         }
 
-        // 2) Detecta mudancas que o RetroArch so le na inicializacao
+        // 2) Detect changes that RetroArch only reads on startup
         const bool inputsChanged = (m_settings.input.bindings != previous.input.bindings)
                                    || (m_settings.input.gamepadEnabled != previous.input.gamepadEnabled)
                                    || (m_settings.input.gamepadIndex != previous.input.gamepadIndex);
@@ -672,10 +681,10 @@ void MainWindow::openSettingsDialog(int initialTab) {
         if (inputsChanged || speedModeChanged || engineOrAccountChanged) {
             const auto reply = QMessageBox::question(
                 this,
-                QStringLiteral("Reabrir sessão para aplicar configurações"),
-                QStringLiteral("Algumas alterações (como controles, modo de velocidade ou vídeo) "
-                               "só entram em vigor ao reiniciar o RetroArch.\n\n"
-                               "Deseja reabrir o jogo atual agora? (Salve no jogo antes se necessário.)"));
+                tr("Reopen session to apply settings"),
+                tr("Some changes (such as controls, speed mode, BIOS, or video driver) "
+                   "only take effect after restarting RetroArch.\n\n"
+                   "Reopen the current game now? (Make sure you saved in-game first.)"));
             if (reply == QMessageBox::Yes) {
                 const QString currentRom = m_session->currentRomPath();
                 m_session->restartSession(buildSessionConfig(currentRom), m_gameHost);
@@ -689,55 +698,57 @@ void MainWindow::openSettingsDialog(int initialTab) {
 
 void MainWindow::showDiagnosticsDialog() {
     QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("Diagnóstico — rGBA"));
+    dialog.setWindowTitle(tr("Diagnostics — rGBA"));
     dialog.resize(680, 440);
 
     auto* layout = new QVBoxLayout(&dialog);
 
     QString summary;
-    summary += QStringLiteral("Qt: %1 (plataforma: %2)\n")
+    summary += tr("Qt: %1 (platform: %2)\n")
                    .arg(QString::fromLatin1(qVersion()), QGuiApplication::platformName());
-    summary += QStringLiteral("WindowHost: %1\n").arg(m_windowHost->backendName());
-    summary += QStringLiteral("RetroArch: %1\n")
-                   .arg(m_settings.retroArchBinary.isEmpty() ? QStringLiteral("(não encontrado)")
+    summary += tr("Language (config / effective): %1 / %2\n")
+                   .arg(m_settings.language, m_settings.effectiveLanguage());
+    summary += tr("WindowHost: %1\n").arg(m_windowHost->backendName());
+    summary += tr("RetroArch: %1\n")
+                   .arg(m_settings.retroArchBinary.isEmpty() ? tr("(not found)")
                                                              : m_settings.retroArchBinary);
-    summary += QStringLiteral("Núcleo mGBA: %1\n")
-                   .arg(m_settings.mgbaCorePath.isEmpty() ? QStringLiteral("(não encontrado)")
+    summary += tr("mGBA core: %1\n")
+                   .arg(m_settings.mgbaCorePath.isEmpty() ? tr("(not found)")
                                                           : m_settings.mgbaCorePath);
-    summary += QStringLiteral("Driver de vídeo (config / efetivo): %1 / %2\n")
+    summary += tr("Video driver (config / effective): %1 / %2\n")
                    .arg(m_settings.videoDriver, m_session->activeConfig().effectiveVideoDriver());
-    summary += QStringLiteral("Velocidade base: %1\n")
+    summary += tr("Base speed: %1\n")
                    .arg(m_settings.useCustomBaseFps
-                            ? QStringLiteral("%1 FPS (~%2%)")
+                            ? tr("%1 FPS (~%2%)")
                                   .arg(m_settings.targetBaseFps)
                                   .arg(qRound((static_cast<double>(m_settings.targetBaseFps) / 59.7275) * 100.0))
-                            : QStringLiteral("1× nativo (~59,73 FPS)"));
-    summary += QStringLiteral("Limitador FPS embutido: %1\n")
-                   .arg(AppPaths::findFpsLimiterLibrary().isEmpty() ? QStringLiteral("(não encontrado)")
+                            : tr("1× native (~59.73 FPS)"));
+    summary += tr("Built-in FPS limiter: %1\n")
+                   .arg(AppPaths::findFpsLimiterLibrary().isEmpty() ? tr("(not found)")
                                                                     : AppPaths::findFpsLimiterLibrary());
-    summary += QStringLiteral("Autoconfig de controles: %1\n")
-                   .arg(AppPaths::findJoypadAutoconfigDir().isEmpty() ? QStringLiteral("(não encontrado)")
+    summary += tr("Controller autoconfig: %1\n")
+                   .arg(AppPaths::findJoypadAutoconfigDir().isEmpty() ? tr("(not found)")
                                                                       : AppPaths::findJoypadAutoconfigDir());
-    summary += QStringLiteral("Porta UDP local (127.0.0.1): %1\n").arg(m_session->activeConfig().udpPort);
-    summary += QStringLiteral("Pasta de saves efetiva: %1\n").arg(m_settings.effectiveSavesDir());
+    summary += tr("Local UDP port (127.0.0.1): %1\n").arg(m_session->activeConfig().udpPort);
+    summary += tr("Effective saves directory: %1\n").arg(m_settings.effectiveSavesDir());
     if (!m_session->lastBackupPath().isEmpty()) {
-        summary += QStringLiteral("Último backup de save: %1\n").arg(m_session->lastBackupPath());
+        summary += tr("Latest save backup: %1\n").arg(m_session->lastBackupPath());
     }
-    summary += QStringLiteral("BIOS mGBA (use / skip): %1 / %2%3\n")
+    summary += tr("mGBA BIOS (use / skip): %1 / %2%3\n")
                    .arg(m_session->activeConfig().mgbaUseBios ? QStringLiteral("ON") : QStringLiteral("OFF"),
                         m_session->activeConfig().mgbaSkipBios ? QStringLiteral("ON") : QStringLiteral("OFF"),
                         m_session->activeConfig().biosExceptionApplied
-                            ? QStringLiteral(" (exceção por jogo aplicada)")
+                            ? tr(" (per-game exception applied)")
                             : QString());
-    summary += QStringLiteral("Conta RetroAchievements: %1\n")
+    summary += tr("RetroAchievements account: %1\n")
                    .arg(m_settings.hasCheevosCredentials() ? m_settings.cheevosUsername
-                                                           : QStringLiteral("(não configurada)"));
-    summary += QStringLiteral("Estado da sessão: %1\n").arg(sessionStateLabel(m_session->state()));
-    summary += QStringLiteral("Estado RetroAchievements: %1\n")
+                                                           : tr("(not configured)"));
+    summary += tr("Session state: %1\n").arg(sessionStateLabel(m_session->state()));
+    summary += tr("RetroAchievements state: %1\n")
                    .arg(cheevosStateLabel(m_session->cheevosState()));
 
     if (!m_session->recentSanitizedLogs().isEmpty()) {
-        summary += QStringLiteral("\n--- Últimos logs sanitizados ---\n");
+        summary += tr("\n--- Recent sanitized logs ---\n");
         summary += m_session->recentSanitizedLogs().join(QLatin1Char('\n'));
     }
 
@@ -756,10 +767,10 @@ void MainWindow::showDiagnosticsDialog() {
 void MainWindow::showAboutDialog() {
     QMessageBox::about(
         this,
-        QStringLiteral("Sobre o rGBA"),
-        QStringLiteral("rGBA 0.1.0 (PoC)\n\n"
-                       "Frontend Qt 6 estilo mGBA para Game Boy Advance usando o "
-                       "RetroArch oficial + núcleo mGBA com RetroAchievements Hardcore."));
+        tr("About rGBA"),
+        tr("rGBA 0.1.0\n\n"
+           "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance using official "
+           "RetroArch + mGBA core with RetroAchievements Hardcore support."));
 }
 
 void MainWindow::onSessionStateChanged(SessionState state) {
@@ -850,7 +861,7 @@ void MainWindow::onGameWidgetCleared() {
 }
 
 void MainWindow::onSessionError(const QString& message) {
-    QMessageBox::warning(this, QStringLiteral("Erro na sessão — rGBA"), message);
+    QMessageBox::warning(this, tr("Session error — rGBA"), message);
 }
 
 void MainWindow::onHostShortcutTriggered(HostShortcut shortcut) {
@@ -923,7 +934,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         if (!m_closingAfterStop) {
             m_closingAfterStop = true;
             m_session->stopSession();
-            // Garantia de fechamento caso o processo filho demore a responder
+            // Safety fallback in case the child process hangs on shutdown
             QTimer::singleShot(4500, this, [this]() {
                 if (m_closingAfterStop) {
                     m_closingAfterStop = false;

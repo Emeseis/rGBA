@@ -18,6 +18,7 @@ struct RetroArchSessionConfig {
     QString joypadAutoconfigDir;
     QString videoDriver = QStringLiteral("glcore");
     quint16 udpPort = 55355;
+    int retroArchLanguage = 0; // 0 = English, 7 = Portuguese (Brazil)
     bool muteAudio = true;
     bool showFpsCounter = true;
     bool enableCheevos = true;
@@ -25,18 +26,18 @@ struct RetroArchSessionConfig {
     QString cheevosUsername;
     QString cheevosToken;
 
-    // BIOS / opcoes do nucleo mGBA
+    // BIOS / mGBA core options
     bool mgbaUseBios = true;
     bool mgbaSkipBios = false;
     bool biosExceptionApplied = false;
     bool autoBackupSaves = true;
 
-    // Velocidade
+    // Speed
     bool useCustomBaseFps = false;
     int targetBaseFps = 120;
-    int fastForwardLimitFps = 0; // 0 = ilimitado
+    int fastForwardLimitFps = 0; // 0 = unlimited
 
-    // Controles
+    // Controls
     InputConfig input = InputConfig::defaults();
 
     bool shouldUseExternalFpsLimiter() const {
@@ -46,7 +47,7 @@ struct RetroArchSessionConfig {
     QString effectiveVideoDriver() const {
         const QString drv = videoDriver.isEmpty() ? QStringLiteral("glcore") : videoDriver;
 #if defined(Q_OS_LINUX)
-        // O limitador GLX/EGL atua sobre gl/glcore; evita falha silenciosa com vulkan
+        // The GLX/EGL frame limiter targets gl/glcore; avoid silent mismatch when vulkan is selected
         if (shouldUseExternalFpsLimiter() && drv == QStringLiteral("vulkan")) {
             return QStringLiteral("glcore");
         }

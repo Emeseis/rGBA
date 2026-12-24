@@ -76,7 +76,7 @@ private:
     QLabel* m_statusBanner = nullptr;
     QListWidget* m_listWidget = nullptr;
 
-    // Mapeia URL de badge -> labels visiveis que aguardam a imagem
+    // Maps badge URL -> visible labels awaiting the downloaded pixmap
     QHash<QString, QList<QPointer<QLabel>>> m_badgeTargets;
 };
 

@@ -1,0 +1,196 @@
+#include "config/AppPaths.hpp"
+#include "config/AppSettings.hpp"
+#include "retroarch/ConfigBuilder.hpp"
+#include "retroarch/LogParser.hpp"
+#include "retroarch/RetroAchievementsAuth.hpp"
+#include "retroarch/UdpCommandClient.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QHostAddress>
+#include <QTemporaryDir>
+#include <QUdpSocket>
+#include <QtTest/QtTest>
+
+using namespace rgba;
+
+class TestConfigAndLogs final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void testConfigBuilderWithAccentsSpacesAndBrackets() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        const QString specialDir = QDir(tempDir.path()).filePath(QStringLiteral("Jogos [GBA] Ação"));
+        QVERIFY(QDir().mkpath(specialDir));
+
+        RetroArchSessionConfig cfg;
+        cfg.retroArchBinary = QStringLiteral("/usr/bin/retroarch");
+        cfg.corePath = QStringLiteral("/usr/lib64/libretro/mgba_libretro.so");
+        cfg.romPath = QDir(specialDir).filePath(QStringLiteral("Pokémon FireRed (USA) [Rev 1].gba"));
+        cfg.sessionDir = QDir(specialDir).filePath(QStringLiteral("sessao isolada"));
+        cfg.biosDir = QDir(specialDir).filePath(QStringLiteral("BIOS"));
+        cfg.savesDir = QDir(specialDir).filePath(QStringLiteral("Saves"));
+        cfg.videoDriver = QStringLiteral("glcore");
+        cfg.udpPort = 56123;
+        cfg.muteAudio = true;
+        cfg.cheevosUsername = QStringLiteral("jogador_teste");
+        cfg.cheevosToken = QStringLiteral("tok_12345");
+
+        QString configFilePath;
+        QString errorReason;
+        QVERIFY2(ConfigBuilder::writeSessionConfigFile(cfg, &configFilePath, &errorReason),
+                 qPrintable(errorReason));
+        QVERIFY(QFile::exists(configFilePath));
+
+        QFile f(configFilePath);
+        QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString content = QString::fromUtf8(f.readAll());
+
+        QVERIFY(content.contains(QStringLiteral("desktop_menu_enable = \"false\"")));
+        QVERIFY(content.contains(QStringLiteral("network_cmd_enable = \"true\"")));
+        QVERIFY(content.contains(QStringLiteral("network_cmd_port = \"56123\"")));
+        QVERIFY(content.contains(QStringLiteral("cheevos_enable = \"true\"")));
+        QVERIFY(content.contains(QStringLiteral("cheevos_hardcore_mode_enable = \"true\"")));
+        QVERIFY(content.contains(QStringLiteral("cheevos_username = \"jogador_teste\"")));
+        QVERIFY(content.contains(QStringLiteral("cheevos_token = \"tok_12345\"")));
+        QVERIFY(content.contains(QStringLiteral("cheevos_password = \"\"")));
+        QVERIFY(content.contains(QStringLiteral("rewind_enable = \"false\"")));
+        QVERIFY(content.contains(QStringLiteral("audio_mute_enable = \"true\"")));
+        QVERIFY(content.contains(QStringLiteral("vrr_runloop_enable = \"true\"")));
+        QVERIFY(content.contains(QStringLiteral("auto_overrides_enable = \"false\"")));
+        QVERIFY(content.contains(QStringLiteral("config_save_on_exit = \"false\"")));
+        QVERIFY(content.contains(QStringLiteral("input_toggle_fullscreen = \"nul\"")));
+        QVERIFY(content.contains(QStringLiteral("input_player1_select = \"backspace\"")));
+
+        const QStringList args = ConfigBuilder::buildLaunchArguments(cfg, configFilePath);
+        QVERIFY(args.contains(QStringLiteral("--verbose")));
+        QVERIFY(args.contains(configFilePath));
+        QVERIFY(args.contains(cfg.romPath));
+    }
+
+    void testLogParserCheevosStatesAndSanitization() {
+        LogParser parser;
+
+        auto res1 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS]: Logging in user..."));
+        QCOMPARE(res1.cheevosState, CheevosState::Pending);
+
+        auto res2 = parser.feedLine(
+            QStringLiteral("[INFO] [RCHEEVOS] Identified game: 668 \"Pokémon Emerald Version\" (605b89b67018abcea91e693a4dd25be3)"));
+        QCOMPARE(res2.detectedGameTitle, QStringLiteral("Pokémon Emerald Version"));
+
+        auto res3 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Game 668 loaded, hardcore enabled"));
+        QVERIFY(res3.cheevosStateChanged);
+        QCOMPARE(res3.cheevosState, CheevosState::HardcoreConfirmed);
+
+        auto res4 = parser.feedLine(QStringLiteral("[INFO] [RCHEEVOS] Você desbloqueou 126 de 197 conquistas"));
+        QCOMPARE(res4.achievementSummary, QStringLiteral("126/197 conquistas"));
+
+        // Nao deve dar falso positivo em "hardcore not active"
+        LogParser parser2;
+        auto neg = parser2.feedLine(QStringLiteral("[INFO] [RCHEEVOS]: Load started, hardcore not active"));
+        QCOMPARE(neg.cheevosState, CheevosState::NonHardcore);
+
+        const QString sanitized = LogParser::sanitizeLine(
+            QStringLiteral("cheevos_token = \"super_secret_123\" https://example/api?t=xyz987&u=player"));
+        QVERIFY(!sanitized.contains(QStringLiteral("super_secret_123")));
+        QVERIFY(!sanitized.contains(QStringLiteral("xyz987")));
+        QVERIFY(sanitized.contains(QStringLiteral("[OCULTO]")));
+    }
+
+    void testRetroAchievementsLoginParsing() {
+        const auto ok = RetroAchievementsAuth::parseLoginResponse(
+            R"({"Success":true,"User":"Maycon","Token":"abc123tok","Score":4250,"SoftcoreScore":100})");
+        QVERIFY(ok.success);
+        QCOMPARE(ok.user, QStringLiteral("Maycon"));
+        QCOMPARE(ok.token, QStringLiteral("abc123tok"));
+        QCOMPARE(ok.hardcoreScore, 4250);
+
+        const auto bad = RetroAchievementsAuth::parseLoginResponse(
+            R"({"Success":false,"Error":"Invalid User/Password combination."})");
+        QVERIFY(!bad.success);
+        QVERIFY(bad.errorMessage.contains(QStringLiteral("Invalid")));
+
+        const auto invalidJson = RetroAchievementsAuth::parseLoginResponse("not-json");
+        QVERIFY(!invalidJson.success);
+    }
+
+    void testAppSettingsPersistenceAndCredentialSeparation() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        AppSettings s;
+        s.videoDriver = QStringLiteral("vulkan");
+        s.defaultScale = 4;
+        s.muteAudioOnStart = false;
+        s.cheevosUsername = QStringLiteral("PlayerOne");
+        s.cheevosToken = QStringLiteral("secret_session_token");
+
+        QString err;
+        QVERIFY2(s.save(tempDir.path(), &err), qPrintable(err));
+
+        // settings.json NAO pode conter o token secreto
+        QFile settingsFile(QDir(tempDir.path()).filePath(QStringLiteral("settings.json")));
+        QVERIFY(settingsFile.open(QIODevice::ReadOnly));
+        const QString settingsText = QString::fromUtf8(settingsFile.readAll());
+        QVERIFY(!settingsText.contains(QStringLiteral("secret_session_token")));
+
+        const AppSettings loaded = AppSettings::load(tempDir.path());
+        QCOMPARE(loaded.videoDriver, QStringLiteral("vulkan"));
+        QCOMPARE(loaded.defaultScale, 4);
+        QCOMPARE(loaded.muteAudioOnStart, false);
+        QCOMPARE(loaded.cheevosUsername, QStringLiteral("PlayerOne"));
+        QCOMPARE(loaded.cheevosToken, QStringLiteral("secret_session_token"));
+
+        AppSettings cleared = loaded;
+        QVERIFY2(cleared.clearCredentials(tempDir.path(), &err), qPrintable(err));
+        const AppSettings afterClear = AppSettings::load(tempDir.path());
+        QVERIFY(!afterClear.hasCheevosCredentials());
+    }
+
+    void testUdpLoopbackCommandDelivery() {
+        QUdpSocket server;
+        QVERIFY(server.bind(QHostAddress::LocalHost, 0));
+        const quint16 port = server.localPort();
+        QVERIFY(port != 0);
+
+        UdpCommandClient client;
+        client.setPort(port);
+
+        QString err;
+        QVERIFY2(client.pauseToggle(&err), qPrintable(err));
+        QVERIFY(server.waitForReadyRead(1000));
+
+        QByteArray datagram;
+        datagram.resize(static_cast<qsizetype>(server.pendingDatagramSize()));
+        server.readDatagram(datagram.data(), datagram.size());
+        QCOMPARE(datagram, QByteArrayLiteral("PAUSE_TOGGLE"));
+    }
+
+    void testRomValidation() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        QString err;
+        QVERIFY(!AppPaths::isValidRomFile(QStringLiteral("/caminho/inexistente/jogo.gba"), &err));
+        QVERIFY(!err.isEmpty());
+
+        const QString badFile = QDir(tempDir.path()).filePath(QStringLiteral("notas.txt"));
+        QFile f1(badFile);
+        QVERIFY(f1.open(QIODevice::WriteOnly));
+        f1.write("texto");
+        f1.close();
+        QVERIFY(!AppPaths::isValidRomFile(badFile, &err));
+
+        const QString goodRom = QDir(tempDir.path()).filePath(QStringLiteral("Pokémon [Teste].gba"));
+        QFile f2(goodRom);
+        QVERIFY(f2.open(QIODevice::WriteOnly));
+        f2.write("GBA");
+        f2.close();
+        QVERIFY(AppPaths::isValidRomFile(goodRom, &err));
+    }
+};
+
+QTEST_MAIN(TestConfigAndLogs)
+#include "test_config_and_logs.moc"

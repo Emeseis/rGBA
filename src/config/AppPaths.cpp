@@ -1,0 +1,151 @@
+#include "config/AppPaths.hpp"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
+
+namespace rgba {
+
+namespace {
+
+QString firstExistingFile(const QStringList& candidates) {
+    for (const QString& candidate : candidates) {
+        if (candidate.isEmpty()) {
+            continue;
+        }
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isFile()) {
+            return info.absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+QString firstExistingDir(const QStringList& candidates) {
+    for (const QString& candidate : candidates) {
+        if (candidate.isEmpty()) {
+            continue;
+        }
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isDir()) {
+            return info.absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+QString AppPaths::findRetroArchBinary() {
+    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("retroarch"));
+    if (!inPath.isEmpty()) {
+        return inPath;
+    }
+
+#ifdef Q_OS_WIN
+    const QStringList candidates = {
+        QStringLiteral("C:/RetroArch-Win64/retroarch.exe"),
+        QDir::homePath() + QStringLiteral("/RetroArch-Win64/retroarch.exe"),
+    };
+#else
+    const QStringList candidates = {
+        QStringLiteral("/usr/bin/retroarch"),
+        QStringLiteral("/usr/local/bin/retroarch"),
+    };
+#endif
+    return firstExistingFile(candidates);
+}
+
+QString AppPaths::findMgbaCore() {
+#ifdef Q_OS_WIN
+    const QStringList candidates = {
+        QStringLiteral("C:/RetroArch-Win64/cores/mgba_libretro.dll"),
+        QDir::homePath() + QStringLiteral("/RetroArch-Win64/cores/mgba_libretro.dll"),
+    };
+#else
+    const QString home = QDir::homePath();
+    const QStringList candidates = {
+        QStringLiteral("/usr/lib64/libretro/mgba_libretro.so"),
+        QStringLiteral("/usr/lib/libretro/mgba_libretro.so"),
+        QStringLiteral("/usr/lib/x86_64-linux-gnu/libretro/mgba_libretro.so"),
+        home + QStringLiteral("/.config/retroarch/cores/mgba_libretro.so"),
+    };
+#endif
+    return firstExistingFile(candidates);
+}
+
+QString AppPaths::appConfigDir() {
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (base.isEmpty()) {
+        base = QDir::homePath() + QStringLiteral("/.config/rgba");
+    }
+    return base;
+}
+
+QString AppPaths::isolatedRetroArchDir() {
+    return QDir(appConfigDir()).filePath(QStringLiteral("retroarch"));
+}
+
+QString AppPaths::isolatedPocSavesDir() {
+    return QDir(isolatedRetroArchDir()).filePath(QStringLiteral("poc_saves"));
+}
+
+DetectedPaths AppPaths::detect() {
+    DetectedPaths paths;
+    paths.retroArchBinary = findRetroArchBinary();
+    paths.mgbaCorePath = findMgbaCore();
+    paths.appConfigDir = appConfigDir();
+    paths.isolatedRetroArchDir = isolatedRetroArchDir();
+
+    const QString home = QDir::homePath();
+    paths.defaultRomDir = firstExistingDir({
+        home + QStringLiteral("/Jogos/ROMs/GBA"),
+        home + QStringLiteral("/Games/ROMs/GBA"),
+        home,
+    });
+    paths.defaultBiosDir = firstExistingDir({
+        home + QStringLiteral("/Jogos/BIOS"),
+        home + QStringLiteral("/Games/BIOS"),
+    });
+    paths.defaultSavesDir = firstExistingDir({
+        home + QStringLiteral("/Jogos/Saves/GBA"),
+        home + QStringLiteral("/Games/Saves/GBA"),
+    });
+
+    return paths;
+}
+
+bool AppPaths::isValidRomFile(const QString& path, QString* errorReason) {
+    if (path.trimmed().isEmpty()) {
+        if (errorReason) {
+            *errorReason = QStringLiteral("Nenhum arquivo de ROM foi selecionado.");
+        }
+        return false;
+    }
+
+    const QFileInfo info(path);
+    if (!info.exists()) {
+        if (errorReason) {
+            *errorReason = QStringLiteral("O arquivo de ROM nao existe: %1").arg(path);
+        }
+        return false;
+    }
+    if (!info.isFile() || !info.isReadable()) {
+        if (errorReason) {
+            *errorReason = QStringLiteral("O arquivo de ROM nao pode ser lido: %1").arg(path);
+        }
+        return false;
+    }
+
+    const QString suffix = info.suffix().toLower();
+    if (suffix != QStringLiteral("gba") && suffix != QStringLiteral("zip") && suffix != QStringLiteral("7z")) {
+        if (errorReason) {
+            *errorReason = QStringLiteral("Formato de arquivo nao suportado (.%1). Use .gba, .zip ou .7z.").arg(suffix);
+        }
+        return false;
+    }
+
+    return true;
+}
+
+} // namespace rgba

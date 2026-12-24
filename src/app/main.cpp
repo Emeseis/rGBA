@@ -1,0 +1,34 @@
+#include "ui/MainWindow.hpp"
+
+#if defined(Q_OS_LINUX)
+#include "platform/linux/X11WindowHost.hpp"
+#elif defined(Q_OS_WIN)
+#include "platform/windows/StubWin32WindowHost.hpp"
+#endif
+
+#include <QApplication>
+#include <QByteArray>
+
+int main(int argc, char* argv[]) {
+#if defined(Q_OS_LINUX)
+    // A incorporacao da janela do RetroArch requer X11/XWayland (xcb) no Linux.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("xcb"));
+    }
+#endif
+
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("rGBA"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+
+#if defined(Q_OS_LINUX)
+    rgba::X11WindowHost windowHost;
+#elif defined(Q_OS_WIN)
+    rgba::StubWin32WindowHost windowHost;
+#endif
+
+    rgba::MainWindow window(&windowHost);
+    window.show();
+
+    return app.exec();
+}

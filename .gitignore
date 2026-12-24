@@ -1,0 +1,11 @@
+build/
+out/
+CMakeUserPresets.json
+*.user
+.vscode/
+.idea/
+*.srm
+*.sav
+*.gba
+*.bin
+*.log

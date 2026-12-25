@@ -531,6 +531,20 @@ void MainWindow::openRomDialog() {
 }
 
 void MainWindow::closeCurrentGame() {
+    const SessionState state = m_session->state();
+    if (state == SessionState::Idle || state == SessionState::Error || state == SessionState::Stopping) {
+        return;
+    }
+    if (state == SessionState::Running || state == SessionState::Paused) {
+        const auto reply = QMessageBox::question(
+            this,
+            tr("Close game"),
+            tr("Close the current game? Unsaved in-game progress will be lost."));
+        if (reply != QMessageBox::Yes) {
+            m_session->focusGame();
+            return;
+        }
+    }
     m_session->stopSession();
 }
 

@@ -141,6 +141,8 @@
   "GBA ROMs (*.gba *.zip *.7z);;All files (*)": "ROMs GBA (*.gba *.zip *.7z);;Todos os arquivos (*)",
   "Reset game": "Reiniciar jogo",
   "Reset the current game? Unsaved in-game progress will be lost.": "Deseja reiniciar a partida atual? Progresso não salvo no jogo será perdido.",
+  "Close game": "Fechar jogo",
+  "Close the current game? Unsaved in-game progress will be lost.": "Deseja fechar o jogo atual? Progresso não salvo no jogo será perdido.",
   "Reopen session": "Reabrir sessão",
   "Close and reopen RetroArch with the current ROM? (Make sure you saved in-game first.)": "Deseja encerrar e reabrir o RetroArch com a ROM atual? (Certifique-se de ter salvo dentro do jogo.)",
   "RetroAchievements account not configured": "Conta RetroAchievements não configurada",

@@ -855,6 +855,7 @@ void MainWindow::showDiagnosticsDialog() {
     layout->addWidget(buttons);
 
     dialog.exec();
+    m_session->focusGame();
 }
 
 void MainWindow::showAboutDialog() {
@@ -864,6 +865,7 @@ void MainWindow::showAboutDialog() {
         tr("rGBA 0.1.0\n\n"
            "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance using official "
            "RetroArch + mGBA core with RetroAchievements Hardcore support."));
+    m_session->focusGame();
 }
 
 void MainWindow::onSessionStateChanged(SessionState state) {
@@ -942,6 +944,7 @@ void MainWindow::updateCheevosStatusBar() {
 void MainWindow::onGameWidgetReady(QWidget* widget) {
     m_gameHost->setEmbeddedWidget(widget);
     m_stack->setCurrentWidget(m_gameHost);
+    m_session->focusGame();
 }
 
 void MainWindow::onGameWidgetCleared() {

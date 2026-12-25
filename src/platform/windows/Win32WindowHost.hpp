@@ -33,6 +33,7 @@ protected:
 private slots:
     void pollForWindow();
     void checkWindowAlive();
+    void focusEmbeddedNow();
 
 private:
     void installShortcutHook();

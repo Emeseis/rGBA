@@ -187,7 +187,9 @@ protected:
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override {
         if (eventType == "windows_generic_MSG" && message != nullptr && m_host != nullptr) {
             const auto* msg = static_cast<const MSG*>(message);
-            if (msg->message == WM_PARENTNOTIFY) {
+            if (msg->message == WM_MOUSEACTIVATE) {
+                QTimer::singleShot(0, m_host, &Win32WindowHost::focusEmbedded);
+            } else if (msg->message == WM_PARENTNOTIFY) {
                 const WORD childEvent = LOWORD(msg->wParam);
                 if (childEvent == WM_LBUTTONDOWN
                     || childEvent == WM_RBUTTONDOWN
@@ -322,6 +324,13 @@ void Win32WindowHost::detach() {
 }
 
 void Win32WindowHost::focusEmbedded() {
+    focusEmbeddedNow();
+    // Retry shortly after modal dialogs, menus, or fresh session restarts finish settling Win32 focus
+    QTimer::singleShot(60, this, &Win32WindowHost::focusEmbeddedNow);
+    QTimer::singleShot(220, this, &Win32WindowHost::focusEmbeddedNow);
+}
+
+void Win32WindowHost::focusEmbeddedNow() {
     if (!isAttached()) {
         return;
     }

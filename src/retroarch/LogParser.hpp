@@ -2,6 +2,7 @@
 
 #include "session/SessionState.hpp"
 
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -39,6 +40,7 @@ private:
     QString m_romHash;
     QString m_gameTitle;
     QString m_achievementSummary;
+    QSet<int> m_liveUnlocks;
     QStringList m_recentLogs;
     static constexpr int kMaxLogLines = 300;
 };

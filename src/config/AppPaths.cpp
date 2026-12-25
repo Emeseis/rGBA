@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <utility>
 
 namespace rgba {
 
@@ -124,6 +125,30 @@ QString AppPaths::findJoypadAutoconfigDir() {
     };
 #endif
     return firstExistingDir(candidates);
+}
+
+QString AppPaths::findAchievementSound(const QString& retroArchBinary) {
+    // Prefer local overrides, then the unlock effect installed with RetroArch.
+    QStringList folders = {appConfigDir(), QCoreApplication::applicationDirPath()};
+    if (!retroArchBinary.isEmpty()) {
+        folders << QFileInfo(retroArchBinary).absoluteDir().filePath(QStringLiteral("assets/sounds"));
+    }
+    folders << QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
+                   .filePath(QStringLiteral("retroarch/assets/sounds"));
+#ifdef Q_OS_LINUX
+    folders << QStringLiteral("/usr/share/libretro/assets/sounds")
+            << QStringLiteral("/usr/share/retroarch/assets/sounds")
+            << QStringLiteral("/usr/local/share/libretro/assets/sounds");
+#endif
+    for (const auto& folder : std::as_const(folders)) {
+        const QDir dir(folder);
+        const QString file = firstExistingFile({dir.filePath(QStringLiteral("unlock.wav")),
+                                                dir.filePath(QStringLiteral("unlock.ogg"))});
+        if (!file.isEmpty()) {
+            return file;
+        }
+    }
+    return {};
 }
 
 QString AppPaths::findFpsLimiterLibrary() {

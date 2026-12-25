@@ -40,6 +40,7 @@ void LogParser::reset() {
     m_gameTitle.clear();
     m_achievementSummary.clear();
     m_recentLogs.clear();
+    m_liveUnlocks.clear();
 }
 
 LogParseResult LogParser::feedLine(const QString& rawLine) {
@@ -116,14 +117,16 @@ LogParseResult LogParser::feedLine(const QString& rawLine) {
         }
     }
 
-    // Live unlock: "[RCHEEVOS] Awarding achievement 12345" or "Achievement 12345 unlocked"
+    // The local trigger and the server acknowledgement can both appear for the same ID.
     static const QRegularExpression unlockRegex(
-        QStringLiteral("\\[RCHEEVOS\\].*?(?:Awarding achievement|Achievement)\\s+(\\d+)(?:\\s+unlocked|\\b)"),
+        QStringLiteral(R"(\[RCHEEVOS\]:?\s*(?:Awarding achievement\s+(\d+)\b|Achievement\s+(\d+)\s+(?:unlocked|awarded)\b))"),
         QRegularExpression::CaseInsensitiveOption);
-    if (lower.contains(QStringLiteral("award")) || lower.contains(QStringLiteral("unlocked"))) {
-        const auto mUnlock = unlockRegex.match(result.sanitizedLine);
-        if (mUnlock.hasMatch()) {
-            result.unlockedAchievementId = mUnlock.captured(1).toInt();
+    const auto match = unlockRegex.match(result.sanitizedLine);
+    if (match.hasMatch()) {
+        const int id = match.captured(match.lastCapturedIndex()).toInt();
+        if (id > 0 && !m_liveUnlocks.contains(id)) {
+            m_liveUnlocks.insert(id);
+            result.unlockedAchievementId = id;
         }
     }
 

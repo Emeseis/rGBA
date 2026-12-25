@@ -2,7 +2,15 @@
 #include "FakeWindowHost.hpp"
 #include "session/SessionController.hpp"
 
+#include "ui/MainWindow.hpp"
+
+#include <QAction>
 #include <QDir>
+#include <QMenu>
+#include <QProcess>
+#include <QScopeGuard>
+#include <QSlider>
+#include <QUdpSocket>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -41,6 +49,101 @@ private slots:
     void initTestCase() {
         qRegisterMetaType<QWidget*>("QWidget*");
     }
+
+    void testVolumeWhileMutedAndAtZero() {
+        QUdpSocket server;
+        QVERIFY(server.bind(QHostAddress::LocalHost, 0));
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        auto proc = std::make_unique<FakeSessionProcess>();
+        auto* raw = proc.get();
+        SessionController session(&host, std::move(proc));
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.udpPort = server.localPort();
+        cfg.muteAudio = true;
+        QVERIFY(session.startSession(cfg, &parent));
+        host.simulateEmbedSuccess();
+        QList<QByteArray> commands;
+        connect(&server, &QUdpSocket::readyRead, this, [&] {
+            while (server.hasPendingDatagrams()) {
+                QByteArray bytes(server.pendingDatagramSize(), Qt::Uninitialized);
+                server.readDatagram(bytes.data(), bytes.size());
+                commands.append(bytes);
+            }
+        });
+        session.setGameAudio(89, true);
+        QTRY_COMPARE(commands.size(), 2);
+        QCOMPARE(commands, QList<QByteArray>({"VOLUME_DOWN", "VOLUME_DOWN"}));
+        session.setGameAudio(0, false);
+        QTest::qWait(80);
+        QCOMPARE(commands.size(), 2);
+        session.setGameAudio(89, false);
+        QTRY_COMPARE(commands.size(), 3);
+        QCOMPARE(commands.last(), QByteArray("MUTE"));
+        session.setGameAudio(100, false);
+        QTRY_COMPARE(commands.size(), 5);
+        QCOMPARE(commands.last(), QByteArray("VOLUME_UP"));
+        session.setGameAudio(1, false);
+        raw->simulateExit(0);
+        QTest::qWait(150);
+        QCOMPARE(commands.size(), 6);
+    }
+
+#ifdef Q_OS_LINUX
+    void testMutedGamePlaysUnlockOutsideRetroArch() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto home = qgetenv("XDG_CONFIG_HOME");
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([home, path] {
+            if (home.isNull()) qunsetenv("XDG_CONFIG_HOME");
+            else qputenv("XDG_CONFIG_HOME", home);
+            qputenv("PATH", path);
+        });
+        qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        qputenv("PATH", dir.path().toUtf8());
+        const QDir profile(AppPaths::appConfigDir());
+        QVERIFY(profile.absolutePath().startsWith(dir.path() + "/"));
+        AppSettings settings;
+        settings.muteAudioOnStart = true;
+        QVERIFY(settings.save());
+        QFile effect(profile.filePath("unlock.ogg"));
+        QVERIFY(effect.open(QIODevice::WriteOnly));
+        effect.close();
+        QFile player(dir.filePath("pw-play"));
+        QVERIFY(player.open(QIODevice::WriteOnly));
+        player.write("#!/bin/sh\necho played >> \"$1.played\"\n");
+        player.close();
+        QVERIFY(player.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+
+        FakeWindowHost host;
+        MainWindow window(&host);
+        auto* session = window.findChild<SessionController*>();
+        auto* sound = window.findChild<QAction*>("achievementSound");
+        auto* mute = window.findChild<QAction*>("muteGame");
+        auto* volume = window.findChild<QSlider*>("gameVolume");
+        QVERIFY(session && sound && mute && volume);
+        QVERIFY(mute->isChecked() && !sound->isChecked());
+        volume->setValue(42);
+        for (auto* menu : window.findChildren<QMenu*>()) {
+            if (menu->actions().contains(mute)) emit menu->aboutToHide();
+        }
+        QCOMPARE(AppSettings::load().gameVolume, 42);
+        emit host.windowEmbedded(new QWidget(&window));
+        emit session->achievementUnlocked(2);
+        QVERIFY(window.findChildren<QProcess*>().size() == 1); // RetroArch only
+        sound->trigger();
+        QVERIFY(AppSettings::load().achievementSound);
+        emit session->achievementUnlocked(3);
+        QFile log(effect.fileName() + ".played");
+        QTRY_VERIFY(log.size() > 0);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll(), QByteArray("played\n"));
+        QVERIFY(mute->isChecked());
+        QCOMPARE(volume->value(), 42);
+    }
+#endif
 
     void testOldTimeoutCannotKillNewSession() {
         QTemporaryDir dir;

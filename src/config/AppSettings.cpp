@@ -180,6 +180,8 @@ AppSettings AppSettings::load(const QString& configDir) {
             settings.videoDriver = drv;
         }
         settings.defaultScale = qBound(0, obj.value(QStringLiteral("defaultScale")).toInt(0), 8);
+        settings.gameVolume = qBound(0, obj.value(QStringLiteral("gameVolume")).toInt(100), 100);
+        settings.achievementSound = obj.value(QStringLiteral("achievementSound")).toBool(false);
         settings.muteAudioOnStart = obj.value(QStringLiteral("muteAudioOnStart")).toBool(false);
         settings.showFpsCounter = obj.value(QStringLiteral("showFpsCounter")).toBool(true);
         settings.enableCheevos = obj.value(QStringLiteral("enableCheevos")).toBool(true);
@@ -321,6 +323,8 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     obj.insert(QStringLiteral("language"), language);
     obj.insert(QStringLiteral("videoDriver"), videoDriver);
     obj.insert(QStringLiteral("defaultScale"), defaultScale);
+    obj.insert(QStringLiteral("gameVolume"), gameVolume);
+    obj.insert(QStringLiteral("achievementSound"), achievementSound);
     obj.insert(QStringLiteral("muteAudioOnStart"), muteAudioOnStart);
     obj.insert(QStringLiteral("showFpsCounter"), showFpsCounter);
     obj.insert(QStringLiteral("enableCheevos"), enableCheevos);

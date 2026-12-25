@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QTextStream>
+#include <cmath>
 
 namespace rgba {
 
@@ -31,6 +32,11 @@ QString cfgBool(const QString& key, bool value) {
 }
 
 } // namespace
+
+int RetroArchSessionConfig::volumeHalfDb() const {
+    // RetroArch 1.22 changes the gain in 0.5 dB steps. Zero uses the mute switch.
+    return qRound(40.0 * std::log10(qBound(1, gameVolume, 100) / 100.0));
+}
 
 QString RetroArchSessionConfig::effectiveStatesDir() const {
     return statesDir.isEmpty() ? QDir(sessionDir).filePath(QStringLiteral("states")) : statesDir;
@@ -95,7 +101,10 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
 #if defined(Q_OS_LINUX)
     out += cfgLine(QStringLiteral("audio_driver"), QStringLiteral("pipewire"));
 #endif
-    out += cfgBool(QStringLiteral("audio_mute_enable"), cfg.muteAudio);
+    out += cfgBool(QStringLiteral("audio_mute_enable"), cfg.gameMuted());
+    out += cfgLine(QStringLiteral("audio_volume"), QString::number(cfg.volumeHalfDb() / 2.0, 'f', 1));
+    // rGBA plays this independently of game volume, even while muted.
+    out += cfgBool(QStringLiteral("cheevos_unlock_sound_enable"), false);
 
     // Fast-forward ratio (0.0 = unlimited; >0 = target FPS cap / 59.7275)
     constexpr double kGbaNativeFps = 59.7275;

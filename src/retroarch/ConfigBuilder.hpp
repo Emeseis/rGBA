@@ -22,6 +22,9 @@ struct RetroArchSessionConfig {
     quint16 udpPort = 55355;
     int retroArchLanguage = 0; // 0 = English, 7 = Portuguese (Brazil)
     bool muteAudio = false;
+    int gameVolume = 100;
+    bool gameMuted() const { return muteAudio || gameVolume == 0; }
+    int volumeHalfDb() const;
     bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;

@@ -26,6 +26,13 @@
 #include <QScreen>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QSlider>
+#include <QWidgetAction>
+#include <QStandardPaths>
+#ifdef Q_OS_WIN
+#include <QAudioOutput>
+#include <QMediaPlayer>
+#endif
 #include <QStatusBar>
 #include <QTimer>
 #include <QUrl>
@@ -294,9 +301,47 @@ void MainWindow::setupMenus() {
     });
 
     avMenu->addSeparator();
-    m_actionMute = avMenu->addAction(tr("&Mute"), this, &MainWindow::toggleMute);
+    m_actionMute = avMenu->addAction(tr("&Mute"), this, &MainWindow::applyGameAudio);
+    m_actionMute->setObjectName(QStringLiteral("muteGame"));
     m_actionMute->setCheckable(true);
     m_actionMute->setChecked(m_settings.muteAudioOnStart);
+
+    auto* volumeAction = new QWidgetAction(avMenu);
+    auto* volumeRow = new QWidget(avMenu);
+    auto* volumeLayout = new QHBoxLayout(volumeRow);
+    volumeLayout->setContentsMargins(12, 4, 12, 6);
+    m_gameVolume = new QSlider(Qt::Horizontal, volumeRow);
+    m_gameVolume->setObjectName(QStringLiteral("gameVolume"));
+    m_gameVolume->setRange(0, 100);
+    m_gameVolume->setMinimumWidth(125);
+    m_gameVolume->setValue(m_settings.gameVolume);
+    auto* volumeTitle = new QLabel(tr("Game volume"), volumeRow);
+    volumeTitle->setBuddy(m_gameVolume);
+    m_gameVolume->setAccessibleName(volumeTitle->text());
+    auto* percentage = new QLabel(tr("%1%").arg(m_gameVolume->value()), volumeRow);
+    percentage->setMinimumWidth(percentage->fontMetrics().horizontalAdvance(QStringLiteral("100%")));
+    percentage->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    volumeLayout->addWidget(volumeTitle);
+    volumeLayout->addWidget(m_gameVolume, 1);
+    volumeLayout->addWidget(percentage);
+    volumeAction->setDefaultWidget(volumeRow);
+    avMenu->addAction(volumeAction);
+    connect(m_gameVolume, &QSlider::valueChanged, this, [this, percentage](int value) {
+        m_settings.gameVolume = value;
+        percentage->setText(tr("%1%").arg(value));
+        applyGameAudio();
+    });
+    // Persist only once after dragging, including keyboard and wheel adjustments.
+    connect(avMenu, &QMenu::aboutToHide, this, [this, last = m_settings.gameVolume]() mutable {
+        if (last != m_settings.gameVolume) {
+            QString error;
+            if (m_settings.save({}, &error)) {
+                last = m_settings.gameVolume;
+            } else {
+                statusBar()->showMessage(error, 10000);
+            }
+        }
+    });
 
     m_actionShowFps = avMenu->addAction(
         tr("Show In-Game &FPS Counter"), this, [this](bool checked) {
@@ -352,6 +397,21 @@ void MainWindow::setupMenus() {
         tr("&Configure RetroAchievements Account..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabRetroAchievements); });
     achMenu->addSeparator();
+    auto* sound = achMenu->addAction(tr("Play sound when an achievement is unlocked"));
+    sound->setObjectName(QStringLiteral("achievementSound"));
+    sound->setCheckable(true);
+    sound->setChecked(m_settings.achievementSound);
+    connect(sound, &QAction::triggered, this, [this, sound](bool enabled) {
+        m_settings.achievementSound = enabled;
+        QString error;
+        if (!m_settings.save({}, &error)) {
+            m_settings.achievementSound = !enabled;
+            sound->setChecked(!enabled);
+            statusBar()->showMessage(error, 10000);
+        }
+    });
+    achMenu->addAction(tr("Test unlock sound"), this, &MainWindow::playAchievementSound);
+    achMenu->addSeparator();
 
     m_actionRetroArchMenu = achMenu->addAction(
         tr("Open Internal RetroArch Menu"),
@@ -379,6 +439,7 @@ RetroArchSessionConfig MainWindow::buildSessionConfig(const QString& romPath) co
     cfg.udpPort = UdpCommandClient::pickAvailablePort();
     cfg.retroArchLanguage = JsonTranslator::retroArchLanguageCode(m_settings.effectiveLanguage());
     cfg.muteAudio = m_actionMute->isChecked();
+    cfg.gameVolume = m_settings.gameVolume;
     cfg.showFpsCounter = m_settings.showFpsCounter;
     cfg.enableCheevos = m_settings.enableCheevos;
     cfg.hardcoreMode = m_settings.hardcoreMode;
@@ -601,10 +662,58 @@ void MainWindow::resetGame() {
     m_session->focusGame();
 }
 
-void MainWindow::toggleMute() {
-    if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
-        m_session->toggleMute();
+void MainWindow::applyGameAudio() {
+    m_session->setGameAudio(m_settings.gameVolume, m_actionMute->isChecked());
+}
+
+void MainWindow::playAchievementSound() {
+    const QString path = AppPaths::findAchievementSound(m_settings.retroArchBinary);
+    const auto fallback = [this]() {
+        QApplication::beep();
+        statusBar()->showMessage(tr("Unlock sound unavailable. Using the system alert."), 6000);
+    };
+    if (path.isEmpty()) {
+        fallback();
+        return;
     }
+#ifdef Q_OS_WIN
+    auto* player = new QMediaPlayer(this);
+    player->setAudioOutput(new QAudioOutput(player));
+    connect(player, &QMediaPlayer::errorOccurred, this, [player, fallback]() {
+        player->deleteLater();
+        fallback();
+    });
+    connect(player, &QMediaPlayer::mediaStatusChanged, player, [player](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::EndOfMedia) {
+            player->deleteLater();
+        }
+    });
+    player->setSource(QUrl::fromLocalFile(path));
+    player->play();
+#else
+    QString program = QStandardPaths::findExecutable(QStringLiteral("pw-play"));
+    if (program.isEmpty()) {
+        program = QStandardPaths::findExecutable(QStringLiteral("paplay"));
+    }
+    if (program.isEmpty()) {
+        fallback();
+        return;
+    }
+    auto* player = new QProcess(this);
+    connect(player, &QProcess::errorOccurred, this, [player, fallback](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            player->deleteLater();
+            fallback();
+        }
+    });
+    connect(player, &QProcess::finished, this, [player, fallback](int code, QProcess::ExitStatus status) {
+        player->deleteLater();
+        if (code != 0 || status == QProcess::CrashExit) {
+            fallback();
+        }
+    });
+    player->start(program, {path});
+#endif
 }
 
 void MainWindow::toggleFastForward() {
@@ -915,6 +1024,10 @@ void MainWindow::onGameIdentified(int gameId, const QString& romHash, const QStr
 }
 
 void MainWindow::onAchievementUnlocked(int achievementId) {
+    if (m_settings.achievementSound && (m_session->state() == SessionState::Running
+                                        || m_session->state() == SessionState::Paused)) {
+        playAchievementSound();
+    }
     // Account changes can be saved while the previous RetroArch session keeps running.
     const auto& active = m_session->activeConfig();
     if (m_achievementsDialog && active.cheevosUsername == m_settings.cheevosUsername
@@ -1013,6 +1126,8 @@ void MainWindow::updateActionStates() {
     const bool busy = (st == SessionState::Starting || st == SessionState::Stopping);
 
     m_actionOpenRom->setEnabled(!busy);
+    m_actionMute->setEnabled(!busy);
+    m_gameVolume->setEnabled(!busy);
     m_actionCloseGame->setEnabled(active || st == SessionState::Starting);
     m_actionPause->setEnabled(active);
     m_actionReset->setEnabled(active);

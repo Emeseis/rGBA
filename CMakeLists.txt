@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(rGBA
-    VERSION 0.2.0
+    VERSION 0.2.1
     DESCRIPTION "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance with RetroArch and RetroAchievements Hardcore"
     LANGUAGES CXX
 )
@@ -72,6 +72,11 @@ target_link_libraries(rgba_core PUBLIC
     Qt6::Widgets
     Qt6::Network
 )
+
+if(WIN32)
+    find_package(Qt6 REQUIRED COMPONENTS Multimedia)
+    target_link_libraries(rgba_core PRIVATE Qt6::Multimedia)
+endif()
 
 if(MSVC)
     target_compile_options(rgba_core PRIVATE /W4 /permissive-)

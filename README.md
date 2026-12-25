@@ -34,6 +34,14 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ---
 
+## Audio
+
+**Audio/Video → Game volume** adjusts game audio from 0% to 100%. Mute keeps your selected level. During play, the slider sends gradual 0.5 dB adjustments to RetroArch.
+
+Enable **Achievements → Play sound when an achievement is unlocked** to hear notifications even with game audio muted. Use **Test unlock sound** to preview the effect. rGBA checks its configuration folder, the folder beside its executable, then RetroArch’s `assets/sounds` for `unlock.wav` or `unlock.ogg`. The sound file is not included in the repository. If unavailable, rGBA requests a system alert.
+
+Linux playback uses `pw-play` or `paplay`. Windows source builds require Qt Multimedia, included by the Windows CI workflow.
+
 ## Video drivers
 
 **Tools → Settings → Audio & Video** defaults to **Automatic (recommended)** on new installations. Existing driver preferences are kept. A manual choice gets priority among compatible drivers.

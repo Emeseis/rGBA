@@ -18,6 +18,7 @@ class QMenu;
 class QMoveEvent;
 class QResizeEvent;
 class QStackedWidget;
+class QSlider;
 class QVBoxLayout;
 class QWidget;
 
@@ -71,7 +72,8 @@ private slots:
     void closeCurrentGame();
     void togglePause();
     void resetGame();
-    void toggleMute();
+    void applyGameAudio();
+    void playAchievementSound();
     void toggleFastForward();
     void openRetroArchMenu();
     void openAchievementsDialog();
@@ -121,6 +123,7 @@ private:
     QAction* m_actionReset = nullptr;
     QAction* m_actionFastForward = nullptr;
     QAction* m_actionMute = nullptr;
+    QSlider* m_gameVolume = nullptr;
     QAction* m_actionShowFps = nullptr;
     QAction* m_actionFullscreen = nullptr;
     QAction* m_actionShowAchievements = nullptr;

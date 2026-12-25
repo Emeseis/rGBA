@@ -172,6 +172,9 @@ SessionController::SessionController(WindowHost* windowHost,
       m_process(process ? std::move(process) : std::make_unique<QProcessSessionProcess>(this)),
       m_udpClient(this),
       m_stopTimer(this) {
+    // RetroArch treats volume commands as button presses. Leave a release frame between them.
+    m_volumeTimer.setInterval(50);
+    connect(&m_volumeTimer, &QTimer::timeout, this, &SessionController::adjustGameAudio);
     m_stopTimer.setSingleShot(true);
     m_stopTimer.setInterval(4000);
     m_killTimer.setSingleShot(true);
@@ -314,6 +317,8 @@ bool SessionController::launchNextDriver() {
         createSaveBackupIfNeeded(m_activeConfig);
     }
     m_triedDrivers.append(driver);
+    m_sentHalfDb = m_activeConfig.volumeHalfDb();
+    m_sentMute = m_activeConfig.gameMuted();
 
     m_logParser.reset();
     m_lastError.clear();
@@ -441,11 +446,40 @@ bool SessionController::resetGame() {
     return ok;
 }
 
-bool SessionController::toggleMute() {
+void SessionController::setGameAudio(int volume, bool muted) {
     if (m_state != SessionState::Running && m_state != SessionState::Paused) {
-        return false;
+        return;
     }
-    return m_udpClient.muteToggle();
+    m_activeConfig.gameVolume = qBound(0, volume, 100);
+    m_activeConfig.muteAudio = muted;
+    if (!m_volumeTimer.isActive() || m_activeConfig.gameMuted() != m_sentMute) {
+        adjustGameAudio();
+    }
+}
+
+void SessionController::adjustGameAudio() {
+    const bool mute = m_activeConfig.gameMuted();
+    const int target = m_activeConfig.volumeHalfDb();
+    QString error;
+    // Mute immediately at zero, but never unmute at a higher gain than requested.
+    if (mute != m_sentMute && (mute || m_sentHalfDb <= target)) {
+        if (m_udpClient.muteToggle(&error)) {
+            m_sentMute = mute;
+        }
+    } else if (m_activeConfig.gameVolume > 0 && target != m_sentHalfDb) {
+        const bool up = target > m_sentHalfDb;
+        if (m_udpClient.sendCommand(up ? QStringLiteral("VOLUME_UP") : QStringLiteral("VOLUME_DOWN"), &error)) {
+            m_sentHalfDb += up ? 1 : -1;
+        }
+    }
+    if (!error.isEmpty()) {
+        m_volumeTimer.stop();
+        emit sessionWarning(error);
+    } else if (mute != m_sentMute || (m_activeConfig.gameVolume > 0 && target != m_sentHalfDb)) {
+        m_volumeTimer.start();
+    } else {
+        m_volumeTimer.stop();
+    }
 }
 
 bool SessionController::toggleFastForward() {
@@ -624,6 +658,9 @@ void SessionController::onStopTimeout() {
 void SessionController::setState(SessionState next) {
     if (m_state == next) {
         return;
+    }
+    if (next != SessionState::Running && next != SessionState::Paused) {
+        m_volumeTimer.stop();
     }
     m_state = next;
     emit stateChanged(m_state);

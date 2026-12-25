@@ -15,6 +15,8 @@ struct AppSettings {
     QString videoDriver = QStringLiteral("auto");
     int defaultScale = 0; // 0 = automatic (5x if it fits, otherwise 3x), 1..8 = fixed
     bool muteAudioOnStart = false;
+    int gameVolume = 100;
+    bool achievementSound = false;
     bool showFpsCounter = true;
     bool enableCheevos = true;
     bool hardcoreMode = true;

@@ -43,6 +43,12 @@ install -m 0755 "${BIN_SRC}" "${INSTALL_DIR}/rGBA"
 if [[ -f "${LIMITER_SRC}" ]]; then
     install -m 0755 "${LIMITER_SRC}" "${INSTALL_DIR}/librgba_fps_limiter.so"
 fi
+# Keep optional user-supplied effects local and preserve existing overrides on updates.
+for effect in unlock.ogg unlock.wav; do
+    if [[ -f "$(dirname "${BIN_SRC}")/${effect}" && ! -e "${INSTALL_DIR}/${effect}" ]]; then
+        install -m 0644 "$(dirname "${BIN_SRC}")/${effect}" "${INSTALL_DIR}/${effect}"
+    fi
+done
 install -m 0644 "${ICON_SRC}" "${ICON_DIR}/rgba.svg"
 
 if [[ -f "${SCRIPT_DIR}/uninstall.sh" ]]; then

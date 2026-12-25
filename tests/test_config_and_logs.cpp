@@ -532,6 +532,46 @@ private slots:
         QCOMPARE(datagram, QByteArrayLiteral("PAUSE_TOGGLE"));
     }
 
+    void testIndependentAudioSettings() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto settings = AppSettings::load(dir.path());
+        QCOMPARE(settings.gameVolume, 100);
+        QVERIFY(!settings.achievementSound);
+        settings.muteAudioOnStart = true;
+        settings.gameVolume = 50;
+        settings.achievementSound = true;
+        QVERIFY(settings.save(dir.path()));
+        auto saved = AppSettings::load(dir.path());
+        QCOMPARE(saved.gameVolume, 50);
+        QVERIFY(saved.muteAudioOnStart && saved.achievementSound);
+        RetroArchSessionConfig cfg;
+        cfg.gameVolume = saved.gameVolume;
+        QCOMPARE(cfg.volumeHalfDb(), -12);
+        cfg.muteAudio = true;
+        const auto text = ConfigBuilder::renderSessionConfig(cfg);
+        QVERIFY(text.contains(R"(audio_volume = "-6.0")"));
+        QVERIFY(text.contains(R"(audio_mute_enable = "true")"));
+        QVERIFY(text.contains(R"(cheevos_unlock_sound_enable = "false")"));
+        cfg.muteAudio = false;
+        cfg.gameVolume = 0;
+        QVERIFY(cfg.gameMuted());
+        cfg.gameVolume = 100;
+        QVERIFY(!cfg.gameMuted());
+        QCOMPARE(cfg.volumeHalfDb(), 0);
+    }
+
+    void testSingleNotificationForEachUnlock() {
+        LogParser parser;
+        QCOMPARE(parser.feedLine("[RCHEEVOS] Error awarding achievement 70: retrying").unlockedAchievementId, 0);
+        QCOMPARE(parser.feedLine("[RCHEEVOS] Awarding achievement 70: Win").unlockedAchievementId, 70);
+        QCOMPARE(parser.feedLine("[RCHEEVOS] Achievement 70 awarded, new score: 120").unlockedAchievementId, 0);
+        QCOMPARE(parser.feedLine("[RCHEEVOS]: Achievement 71 unlocked").unlockedAchievementId, 71);
+        QCOMPARE(parser.feedLine("[RCHEEVOS] You have 12 of 60 achievements unlocked").unlockedAchievementId, 0);
+        parser.reset();
+        QCOMPARE(parser.feedLine("[RCHEEVOS] Achievement 70 awarded after 2 attempts").unlockedAchievementId, 70);
+    }
+
     void testRomValidation() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());

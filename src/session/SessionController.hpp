@@ -70,7 +70,7 @@ public:
 
     bool togglePause();
     bool resetGame();
-    bool toggleMute();
+    void setGameAudio(int volume, bool muted);
     bool toggleFastForward();
     bool toggleFpsCounter();
     bool toggleRetroArchMenu();
@@ -98,6 +98,7 @@ private slots:
     void onStopTimeout();
 
 private:
+    void adjustGameAudio();
     bool launchNextDriver();
     void setState(SessionState next);
     void failSession(const QString& message);
@@ -124,6 +125,9 @@ private:
     std::unique_ptr<QTemporaryDir> m_sessionDir;
     QTimer m_stopTimer;
     QTimer m_killTimer;
+    QTimer m_volumeTimer;
+    int m_sentHalfDb = 0;
+    bool m_sentMute = false;
     bool m_stopRequested = false;
     std::optional<RetroArchSessionConfig> m_pendingRestartConfig;
     QPointer<QWidget> m_pendingRestartParent;

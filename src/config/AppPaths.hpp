@@ -22,6 +22,7 @@ public:
     static QString findDefaultBiosFile();
     static QString findJoypadAutoconfigDir();
     static QString findFpsLimiterLibrary();
+    static QString findAchievementSound(const QString& retroArchBinary);
     static QString appConfigDir();
     static QString internalSavesDir();
     static QString legacyDefaultSavesDir();

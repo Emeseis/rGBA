@@ -13,7 +13,7 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20(WIP)-2b7de9" alt="Platforms" />
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-2b7de9" alt="Platforms" />
   <img src="https://img.shields.io/badge/C%2B%2B-20-00599C" alt="C++20" />
   <img src="https://img.shields.io/badge/Qt-6%20Widgets-41CD52" alt="Qt 6 Widgets" />
   <img src="https://img.shields.io/badge/RetroAchievements-Hardcore%20%2B%20Subsets-f4a226" alt="RetroAchievements Hardcore" />
@@ -25,10 +25,10 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ## Highlights
 
-- **Single-Window Desktop Ergonomics (Linux X11 / XWayland):** Embeds the official RetroArch viewport directly inside a clean `3:2` Qt window with integer window scales (`1×`–`8×`), fullscreen (`F11` / `Alt+Enter`), drag-and-drop (`.gba`, `.zip`, `.7z`), recent ROMs, and CLI launch.
+- **Single-Window Desktop Ergonomics (Linux X11/XWayland & Windows x64):** Embeds the official RetroArch viewport directly inside a clean `3:2` Qt window with integer window scales (`1×`–`8×`), fullscreen (`F11` / `Alt+Enter`), drag-and-drop (`.gba`, `.zip`, `.7z`), recent ROMs, and CLI launch.
 - **Official RetroAchievements Hardcore without RetroArch's UI:** Native token-based login in **Tools → Settings** (your password is never written to disk; tokens are stored with `0600` permissions) and live Hardcore confirmation in the status bar.
 - **Native Achievements & Subsets Panel (`F2`):** Non-modal viewer powered by `r=achievementsets` and read-only `r=unlocks` with Base Set / Subset switching, cached badges, live unlock updates, sorting, search, and combinable **Missable Only** + **Locked Only** toggles.
-- **Controls & Live Custom Target FPS:** Full keyboard remapping (including `Tab` and `Space`) with conflict detection, automatic physical gamepad autoconfig, and an optional built-in Linux GLX/EGL frame limiter (`librgba_fps_limiter.so`) that lets you set any custom base target FPS (updatable live!) while keeping `Space` / `Tab` free for unlimited fast-forward.
+- **Controls & Live Custom Target FPS:** Full keyboard remapping (including `Tab` and `Space`) with conflict detection, automatic physical gamepad autoconfig, and optional built-in frame limiters (GLX/EGL `librgba_fps_limiter.so` on Linux; official Vulkan layer `VK_LAYER_RGBA_fps_limiter` on Windows) that let you set any custom base target FPS (updatable live!) while keeping `Space` / `Tab` free for unlimited fast-forward.
 - **BIOS & Save Safety:** Completely isolated RetroArch config & mGBA core options (never modifies your personal `retroarch.cfg`), specific GBA BIOS `.bin` file selection with automatic session staging and official MD5 verification (supporting official or alternative BIOS files like `open_gba_bios.bin`), per-game BIOS intro skip patterns (e.g., *Professor Oak Challenge*), automatic rolling `.srm` backups (last 3 per game), and concurrent save lock protection (`QLockFile`).
 - **Automatic Localization:** Detects your OS language (`English` / `Português (Brasil)`) automatically via `QLocale::system()`, allows manual override in Settings, and syncs RetroArch's in-game notification language (`user_language`).
 
@@ -42,7 +42,7 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 | `Ctrl+P` | Pause / Resume |
 | `Ctrl+R` | Reset game (with confirmation) |
 | `Ctrl+Shift+R` | Reopen RetroArch session |
-| `Ctrl+W` | Close current game |
+| `Ctrl+W` | Close current game (with confirmation) |
 | `Ctrl+Q` | Quit rGBA |
 | `F11` / `Alt+Enter` | Toggle fullscreen |
 | `F2` | Open native Achievements & Subsets panel |
@@ -61,7 +61,9 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ---
 
-## Installing from GitHub Releases (Linux x64)
+## Installing from GitHub Releases
+
+### Linux x64
 
 Download `rGBA-linux-x64.tar.gz` from the latest GitHub Release, extract it, and run the installer (no compiler or CMake required):
 
@@ -78,6 +80,12 @@ To remove `rGBA` later (leaving ROMs, saves, `~/.config/rGBA/`, and RetroArch un
 ```bash
 ~/.local/opt/rgba/uninstall.sh
 ```
+
+### Windows x64 (Portable ZIP)
+
+1. Install the official **RetroArch** (`1.22+` recommended for official RetroAchievements Multiset/Subsets) from [retroarch.com](https://www.retroarch.com/?page=platforms), then inside RetroArch go to **Online Updater → Core Downloader** and install **Nintendo - Game Boy Advance (mGBA)**.
+2. Download `rGBA-windows-x64.zip` from the latest GitHub Release, extract it anywhere (Qt 6 DLLs and the Vulkan FPS limiter layer are bundled), and run **`rGBA.exe`**.
+3. Updating to a newer release is just replacing the extracted folder — your settings (`%APPDATA%/rGBA/` or `%LOCALAPPDATA%/rGBA/`) and `.srm` saves stay untouched.
 
 ---
 
@@ -119,5 +127,5 @@ rGBA
 └── src/platform/
     ├── WindowHost.hpp Platform-neutral embedding & host shortcut contract
     ├── linux/         X11WindowHost (X11/XWayland + XGrabKey) & librgba_fps_limiter.so
-    └── windows/       StubWin32WindowHost (native HWND hosting planned for stage W2)
+    └── windows/       Win32WindowHost (native HWND + WH_KEYBOARD_LL) & rgba_fps_limiter.dll (Vulkan layer)
 ```

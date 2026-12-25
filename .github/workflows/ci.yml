@@ -94,7 +94,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --preset windows-release --output-on-failure -V
 
-      - name: Package portable Windows x64 ZIP (test artifact)
+      - name: Package portable Windows x64 ZIP
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist\rGBA-windows-x64 | Out-Null
@@ -122,50 +122,39 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download Linux release artifact
+      - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: rGBA-linux-x64
           path: artifacts
+          merge-multiple: true
 
       - name: Publish Release with installation guide
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           body: |
-            ## Linux x64 Installation
+            ## Installation
 
-            > **Note:** Native Windows window embedding is still WIP (compiled in CI only). This release provides the **Linux x64** package.
+            rGBA uses your system's official **RetroArch** (`1.22+` recommended for official RetroAchievements Multiset/Subsets) and **mGBA Libretro core**.
 
-            ### 1. Runtime requirements
-            rGBA uses your system's official **RetroArch** (`1.22+` recommended for official RetroAchievements Multiset/Subsets) and **mGBA Libretro core**, plus the **Qt 6** runtime (`>= 6.8`) on X11/XWayland:
+            ### Linux x64 (`rGBA-linux-x64.tar.gz`)
 
-            - **Fedora:**
-              ```bash
-              sudo dnf install retroarch libretro-mgba qt6-qtbase
-              ```
-            - **Debian / Ubuntu:**
-              ```bash
-              sudo apt install retroarch libretro-mgba libqt6widgets6 libqt6network6
-              ```
-            - **Arch Linux:**
-              ```bash
-              sudo pacman -S retroarch libretro-mgba qt6-base
-              ```
+            1. Install runtime requirements (`retroarch`, `mgba_libretro.so`, Qt 6 `>= 6.8` on X11/XWayland):
+               - **Fedora:** `sudo dnf install retroarch libretro-mgba qt6-qtbase`
+               - **Debian / Ubuntu:** `sudo apt install retroarch libretro-mgba libqt6widgets6 libqt6network6`
+               - **Arch Linux:** `sudo pacman -S retroarch libretro-mgba qt6-base`
+            2. Extract and run the installer (updating in place preserves `~/.config/rGBA/` and `.srm` saves):
+               ```bash
+               tar -xzf rGBA-linux-x64.tar.gz
+               cd rGBA-linux-x64
+               ./install.sh
+               ```
+            3. To uninstall later: `~/.local/opt/rgba/uninstall.sh`
 
-            ### 2. Install (or update)
-            Download `rGBA-linux-x64.tar.gz` from the assets below, then run:
-            ```bash
-            tar -xzf rGBA-linux-x64.tar.gz
-            cd rGBA-linux-x64
-            ./install.sh
-            ```
-            This installs `rGBA` into `~/.local/opt/rgba/` and registers **Games → rGBA** in your application menu. Updating over an existing installation preserves your settings (`~/.config/rGBA/`) and `.srm` saves.
+            ### Windows x64 (`rGBA-windows-x64.zip` — Portable)
 
-            ### 3. Uninstall
-            ```bash
-            ~/.local/opt/rgba/uninstall.sh
-            ```
+            1. Install official **RetroArch** from [retroarch.com](https://www.retroarch.com/?page=platforms), open RetroArch → **Online Updater → Core Downloader**, and install **Nintendo - Game Boy Advance (mGBA)**.
+            2. Download and extract `rGBA-windows-x64.zip` (includes Qt 6 DLLs and the Vulkan FPS limiter layer) and launch **`rGBA.exe`**.
 
             ---
           files: artifacts/*

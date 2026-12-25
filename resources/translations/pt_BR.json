@@ -97,7 +97,6 @@
   "Failed to create native Win32 container window.": "Falha ao criar a janela contêiner nativa Win32.",
   "Win32 SetParent failed while embedding the RetroArch window.": "Win32 SetParent falhou ao incorporar a janela do RetroArch.",
   "RetroArch Win32 window was destroyed.": "A janela Win32 do RetroArch foi destruída.",
-  "Win32WindowHost is not implemented yet (planned for Windows stage W2).": "Win32WindowHost ainda não implementado (previsto para a etapa Windows W2).",
 
   "Use File → Open ROM (Ctrl+O) or drag and drop a .gba file onto this window.": "Use Arquivo → Abrir ROM (Ctrl+O) ou arraste um arquivo .gba para esta janela.",
   "Open ROM...": "Abrir ROM...",

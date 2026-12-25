@@ -257,7 +257,7 @@
   "Key conflict: %1. Resolve conflicts before saving.": "Conflito de teclas: %1. Resolva antes de salvar.",
   "(~%1% of GBA)": "(~%1% do GBA)",
   "On Linux, custom target FPS uses rGBA's built-in GLX/EGL frame limiter (selecting glcore if Vulkan is active) and keeps Space/Tab free for unlimited fast-forward. Target FPS changes apply live when already in custom speed mode.": "No Linux, o FPS alvo personalizado usa o limitador GLX/EGL embutido no rGBA (selecionando glcore se Vulkan estiver ativo) e mantém Espaço/Tab livres para avanço rápido ilimitado. Alterações no FPS alvo aplicam na hora quando já em modo personalizado.",
-  "On Windows, custom base speed limiting is planned for stage W3.": "No Windows, o limitador de velocidade base personalizado está previsto para a etapa W3.",
+  "On Windows, custom target FPS uses rGBA's built-in Vulkan frame limiter layer (selecting vulkan automatically when active) and keeps Space/Tab free for unlimited fast-forward. Target FPS changes apply live when already in custom speed mode.": "No Windows, o FPS alvo personalizado usa a camada Vulkan embutida no rGBA (selecionando vulkan automaticamente quando ativo) e mantém Espaço/Tab livres para avanço rápido ilimitado. Alterações no FPS alvo aplicam na hora quando já em modo personalizado.",
   "Uses the exact native GBA clock (~59.73 FPS) with Space/Tab for fast-forward.": "Usa o relógio nativo exato do GBA (~59,73 FPS) com Espaço/Tab para avanço rápido.",
   "Connected as %1 (token saved locally).": "Conectado como %1 (token salvo localmente).",
   "No account connected.": "Nenhuma conta conectada.",

@@ -187,13 +187,15 @@ private slots:
         cfg.input = restored;
 
         const QString rendered = ConfigBuilder::renderSessionConfig(cfg);
-#if defined(Q_OS_LINUX)
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
         QVERIFY(rendered.contains(QStringLiteral("video_vsync = \"false\"")));
         QVERIFY(rendered.contains(QStringLiteral("vrr_runloop_enable = \"false\"")));
         QVERIFY(rendered.contains(QStringLiteral("audio_sync = \"false\"")));
+#endif
+#if defined(Q_OS_LINUX)
         QVERIFY(rendered.contains(QStringLiteral("video_driver = \"glcore\"")));
-#else
-        QVERIFY(rendered.contains(QStringLiteral("video_vsync = \"true\"")));
+#elif defined(Q_OS_WIN)
+        QVERIFY(rendered.contains(QStringLiteral("video_driver = \"vulkan\"")));
 #endif
         QVERIFY(rendered.contains(QStringLiteral("fastforward_ratio = \"0.000000\"")));
         QVERIFY(rendered.contains(QStringLiteral("fastforward_frameskip = \"true\"")));

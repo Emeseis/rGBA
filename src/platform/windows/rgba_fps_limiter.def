@@ -1,0 +1,5 @@
+LIBRARY rgba_fps_limiter
+EXPORTS
+    vkNegotiateLoaderLayerInterfaceVersion
+    vkGetInstanceProcAddr
+    vkGetDeviceProcAddr

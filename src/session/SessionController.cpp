@@ -285,6 +285,26 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
             env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
         }
     }
+#elif defined(Q_OS_WIN)
+    // Load the official Vulkan explicit layer (zero DLL injection) when custom base target FPS (>60) is enabled.
+    if (m_activeConfig.shouldUseExternalFpsLimiter()) {
+        const QString limiterDll = AppPaths::findFpsLimiterLibrary();
+        if (!limiterDll.isEmpty()) {
+            const QString layerDir = QDir::toNativeSeparators(QFileInfo(limiterDll).absolutePath());
+            const QString existingLayerPath = env.value(QStringLiteral("VK_LAYER_PATH"));
+            env.insert(QStringLiteral("VK_LAYER_PATH"),
+                       existingLayerPath.isEmpty() ? layerDir
+                                                   : (layerDir + QLatin1Char(';') + existingLayerPath));
+            const QString existingLayers = env.value(QStringLiteral("VK_INSTANCE_LAYERS"));
+            const QString ourLayer = QStringLiteral("VK_LAYER_RGBA_fps_limiter");
+            env.insert(QStringLiteral("VK_INSTANCE_LAYERS"),
+                       existingLayers.isEmpty() ? ourLayer
+                                                : (ourLayer + QLatin1Char(';') + existingLayers));
+            env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"),
+                       QDir::toNativeSeparators(m_liveTargetFpsPath));
+            env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
+        }
+    }
 #endif
 
     const QStringList args = ConfigBuilder::buildLaunchArguments(m_activeConfig, generatedConfigPath);

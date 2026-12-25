@@ -1,0 +1,11 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_RGBA_fps_limiter",
+    "type": "GLOBAL",
+    "library_path": ".\\rgba_fps_limiter.dll",
+    "api_version": "1.3.0",
+    "implementation_version": "1",
+    "description": "rGBA custom target FPS frame limiter for RetroArch"
+  }
+}

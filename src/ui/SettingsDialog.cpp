@@ -799,7 +799,9 @@ void SettingsDialog::updateSpeedUiState() {
                "Target FPS changes apply live when already in custom speed mode."));
 #else
         m_speedNoteLabel->setText(
-            tr("On Windows, custom base speed limiting is planned for stage W3."));
+            tr("On Windows, custom target FPS uses rGBA's built-in Vulkan frame limiter layer "
+               "(selecting vulkan automatically when active) and keeps Space/Tab free for unlimited fast-forward. "
+               "Target FPS changes apply live when already in custom speed mode."));
 #endif
     } else {
         m_speedNoteLabel->setText(

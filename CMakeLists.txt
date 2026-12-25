@@ -106,6 +106,21 @@ elseif(WIN32)
     )
     target_link_libraries(rgba_platform PRIVATE user32)
     target_compile_definitions(rgba_platform PRIVATE RGBA_PLATFORM_WINDOWS=1)
+
+    # Built-in Vulkan explicit layer frame limiter for custom target FPS separate from unlimited fast-forward
+    add_library(rgba_fps_limiter SHARED
+        src/platform/windows/VkFpsLimiter.cpp
+        src/platform/windows/rgba_fps_limiter.def
+    )
+    target_link_libraries(rgba_fps_limiter PRIVATE winmm)
+    set_target_properties(rgba_fps_limiter PROPERTIES
+        OUTPUT_NAME "rgba_fps_limiter"
+    )
+    add_custom_command(TARGET rgba_fps_limiter POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/VK_LAYER_RGBA_fps_limiter.json"
+            "$<TARGET_FILE_DIR:rgba_fps_limiter>/VK_LAYER_RGBA_fps_limiter.json"
+    )
 else()
     message(FATAL_ERROR "Unsupported platform for rGBA.")
 endif()

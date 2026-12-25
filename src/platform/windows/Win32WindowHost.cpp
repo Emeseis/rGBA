@@ -1,5 +1,8 @@
 #include "platform/windows/Win32WindowHost.hpp"
 
+#include <QApplication>
+#include <QEvent>
+#include <QFocusEvent>
 #include <QMetaObject>
 #include <QWidget>
 
@@ -167,6 +170,46 @@ LRESULT CALLBACK lowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 
+// Native container widget that catches clicks on the cross-process WS_CHILD HWND (WM_PARENTNOTIFY)
+// and Qt focus events so clicking the game area always restores Win32 keyboard focus to RetroArch.
+class Win32EmbedContainer final : public QWidget {
+public:
+    Win32EmbedContainer(Win32WindowHost* host, QWidget* parent)
+        : QWidget(parent), m_host(host) {
+        setAttribute(Qt::WA_NativeWindow, true);
+        setAttribute(Qt::WA_PaintOnScreen, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        setUpdatesEnabled(false);
+        setFocusPolicy(Qt::StrongFocus);
+    }
+
+protected:
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override {
+        if (eventType == "windows_generic_MSG" && message != nullptr && m_host != nullptr) {
+            const auto* msg = static_cast<const MSG*>(message);
+            if (msg->message == WM_PARENTNOTIFY) {
+                const WORD childEvent = LOWORD(msg->wParam);
+                if (childEvent == WM_LBUTTONDOWN
+                    || childEvent == WM_RBUTTONDOWN
+                    || childEvent == WM_MBUTTONDOWN) {
+                    QTimer::singleShot(0, m_host, &Win32WindowHost::focusEmbedded);
+                }
+            }
+        }
+        return QWidget::nativeEvent(eventType, message, result);
+    }
+
+    void focusInEvent(QFocusEvent* event) override {
+        QWidget::focusInEvent(event);
+        if (m_host != nullptr) {
+            QTimer::singleShot(0, m_host, &Win32WindowHost::focusEmbedded);
+        }
+    }
+
+private:
+    QPointer<Win32WindowHost> m_host;
+};
+
 } // namespace
 
 Win32WindowHost::Win32WindowHost(QObject* parent)
@@ -205,6 +248,15 @@ bool Win32WindowHost::isForegroundForShortcuts() const {
     return fg == topHwnd
            || fg == childHwnd
            || (topHwnd != nullptr && IsChild(topHwnd, fg) != FALSE);
+}
+
+bool Win32WindowHost::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_topLevelWidget && event != nullptr && isAttached()) {
+        if (event->type() == QEvent::WindowActivate) {
+            QTimer::singleShot(30, this, &Win32WindowHost::focusEmbedded);
+        }
+    }
+    return WindowHost::eventFilter(watched, event);
 }
 
 void Win32WindowHost::installShortcutHook() {
@@ -255,6 +307,11 @@ void Win32WindowHost::detach() {
         SetParent(childHwnd, nullptr);
     }
 
+    if (m_topLevelWidget != nullptr) {
+        m_topLevelWidget->removeEventFilter(this);
+        m_topLevelWidget = nullptr;
+    }
+
     if (m_container != nullptr) {
         m_container->hide();
         m_container->setParent(nullptr);
@@ -269,6 +326,11 @@ void Win32WindowHost::focusEmbedded() {
         return;
     }
 
+    // Never steal focus while a Qt menu popup or modal dialog is open
+    if (QApplication::activePopupWidget() != nullptr || QApplication::activeModalWidget() != nullptr) {
+        return;
+    }
+
     const auto childHwnd = static_cast<HWND>(m_embeddedHwnd);
     if (childHwnd == nullptr || IsWindow(childHwnd) == FALSE) {
         return;
@@ -278,6 +340,10 @@ void Win32WindowHost::focusEmbedded() {
     const HWND fg = GetForegroundWindow();
     if (topHwnd != nullptr && fg != topHwnd && fg != childHwnd && IsChild(topHwnd, fg) == FALSE) {
         return;
+    }
+
+    if (m_container != nullptr && !m_container->hasFocus()) {
+        m_container->setFocus(Qt::OtherFocusReason);
     }
 
     const DWORD myTid = GetCurrentThreadId();
@@ -356,12 +422,7 @@ void Win32WindowHost::pollForWindow() {
 
     m_pollTimer.stop();
 
-    auto* container = new QWidget(m_hostParent);
-    container->setAttribute(Qt::WA_NativeWindow, true);
-    container->setAttribute(Qt::WA_PaintOnScreen, true);
-    container->setAttribute(Qt::WA_NoSystemBackground, true);
-    container->setUpdatesEnabled(false);
-    container->setFocusPolicy(Qt::StrongFocus);
+    auto* container = new Win32EmbedContainer(this, m_hostParent);
 
     const auto containerHwnd = reinterpret_cast<HWND>(container->winId());
     if (containerHwnd == nullptr) {
@@ -393,6 +454,10 @@ void Win32WindowHost::pollForWindow() {
     }
 
     QWidget* topWidget = m_hostParent->window();
+    m_topLevelWidget = topWidget;
+    if (m_topLevelWidget != nullptr) {
+        m_topLevelWidget->installEventFilter(this);
+    }
     m_topLevelHwnd = (topWidget != nullptr) ? reinterpret_cast<void*>(topWidget->winId()) : nullptr;
     m_embeddedHwnd = static_cast<void*>(childHwnd);
     m_container = container;

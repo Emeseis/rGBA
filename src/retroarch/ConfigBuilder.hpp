@@ -41,7 +41,7 @@ struct RetroArchSessionConfig {
     InputConfig input = InputConfig::defaults();
 
     bool shouldUseExternalFpsLimiter() const {
-#if defined(Q_OS_LINUX)
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
         return useCustomBaseFps && targetBaseFps > 60;
 #else
         return false;
@@ -51,9 +51,14 @@ struct RetroArchSessionConfig {
     QString effectiveVideoDriver() const {
         const QString drv = videoDriver.isEmpty() ? QStringLiteral("glcore") : videoDriver;
 #if defined(Q_OS_LINUX)
-        // The GLX/EGL frame limiter targets gl/glcore; avoid silent mismatch when vulkan is selected
+        // The Linux GLX/EGL frame limiter targets gl/glcore; avoid silent mismatch when vulkan is selected
         if (shouldUseExternalFpsLimiter() && drv == QStringLiteral("vulkan")) {
             return QStringLiteral("glcore");
+        }
+#elif defined(Q_OS_WIN)
+        // The Windows built-in Vulkan layer frame limiter targets vulkan
+        if (shouldUseExternalFpsLimiter() && drv != QStringLiteral("vulkan")) {
+            return QStringLiteral("vulkan");
         }
 #endif
         return drv;

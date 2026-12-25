@@ -27,6 +27,9 @@ public:
     // Internal helper invoked by the foreground-scoped WH_KEYBOARD_LL hook
     bool isForegroundForShortcuts() const;
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private slots:
     void pollForWindow();
     void checkWindowAlive();
@@ -41,6 +44,7 @@ private:
     void* m_topLevelHwnd = nullptr; // Opaque top-level rGBA HWND
     void* m_keyboardHook = nullptr; // Opaque HHOOK
     QPointer<QWidget> m_hostParent;
+    QPointer<QWidget> m_topLevelWidget;
     QPointer<QWidget> m_container;
     QTimer m_pollTimer;
     QTimer m_aliveTimer;

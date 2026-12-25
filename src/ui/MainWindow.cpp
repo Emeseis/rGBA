@@ -200,9 +200,19 @@ void MainWindow::setupUi() {
 
 void MainWindow::setupMenus() {
     auto restoreGameFocus = [this]() {
-        if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
-            m_session->focusGame();
+        if (m_session->state() != SessionState::Running && m_session->state() != SessionState::Paused) {
+            return;
         }
+        auto focusIfIdle = [this]() {
+            if ((m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused)
+                && QApplication::activePopupWidget() == nullptr
+                && QApplication::activeModalWidget() == nullptr) {
+                m_session->focusGame();
+            }
+        };
+        // Defer past QMenu::aboutToHide so Qt finishes dismissing the popup before restoring native focus
+        QTimer::singleShot(0, this, focusIfIdle);
+        QTimer::singleShot(60, this, focusIfIdle);
     };
 
     // File

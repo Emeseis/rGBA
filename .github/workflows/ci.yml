@@ -99,6 +99,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist\rGBA-windows-x64 | Out-Null
           Copy-Item build\windows-release\rGBA.exe dist\rGBA-windows-x64\
+          Copy-Item build\windows-release\rgba_fps_limiter.dll dist\rGBA-windows-x64\
+          Copy-Item build\windows-release\VK_LAYER_RGBA_fps_limiter.json dist\rGBA-windows-x64\
           Copy-Item README.md dist\rGBA-windows-x64\
           windeployqt --no-translations --no-opengl-sw dist\rGBA-windows-x64\rGBA.exe
           Compress-Archive -Path dist\rGBA-windows-x64\* -DestinationPath rGBA-windows-x64.zip -Force

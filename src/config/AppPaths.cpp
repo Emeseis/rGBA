@@ -135,6 +135,14 @@ QString AppPaths::findFpsLimiterLibrary() {
         QDir(appDir).filePath(QStringLiteral("../lib64/librgba_fps_limiter.so")),
     };
     return firstExistingFile(candidates);
+#elif defined(Q_OS_WIN)
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString dllPath = QDir(appDir).filePath(QStringLiteral("rgba_fps_limiter.dll"));
+    const QString manifestPath = QDir(appDir).filePath(QStringLiteral("VK_LAYER_RGBA_fps_limiter.json"));
+    if (QFileInfo(dllPath).isFile() && QFileInfo(manifestPath).isFile()) {
+        return QFileInfo(dllPath).absoluteFilePath();
+    }
+    return {};
 #else
     return {};
 #endif

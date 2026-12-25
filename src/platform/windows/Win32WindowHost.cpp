@@ -114,10 +114,6 @@ bool matchHostShortcut(DWORD vkCode, HostShortcut* outShortcut) {
         *outShortcut = HostShortcut::TogglePause;
         return true;
     }
-    if (vkCode == 'R' && ctrl && shift && !alt) {
-        *outShortcut = HostShortcut::ReopenSession;
-        return true;
-    }
     if (vkCode == 'R' && ctrl && !shift && !alt) {
         *outShortcut = HostShortcut::ResetGame;
         return true;

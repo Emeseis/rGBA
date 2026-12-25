@@ -71,7 +71,6 @@ private slots:
     void closeCurrentGame();
     void togglePause();
     void resetGame();
-    void reopenCurrentSession();
     void toggleMute();
     void toggleFastForward();
     void openRetroArchMenu();
@@ -119,7 +118,6 @@ private:
     QAction* m_actionCloseGame = nullptr;
     QAction* m_actionPause = nullptr;
     QAction* m_actionReset = nullptr;
-    QAction* m_actionReopenSession = nullptr;
     QAction* m_actionFastForward = nullptr;
     QAction* m_actionMute = nullptr;
     QAction* m_actionShowFps = nullptr;

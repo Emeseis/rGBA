@@ -250,12 +250,6 @@ void MainWindow::setupMenus() {
     m_actionReset->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_actionReset);
 
-    m_actionReopenSession = emuMenu->addAction(
-        tr("Reopen &Session"), this, &MainWindow::reopenCurrentSession);
-    m_actionReopenSession->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
-    m_actionReopenSession->setShortcutContext(Qt::ApplicationShortcut);
-    addAction(m_actionReopenSession);
-
     emuMenu->addSeparator();
     m_actionFastForward = emuMenu->addAction(
         tr("Toggle &Fast-Forward"), this, &MainWindow::toggleFastForward);
@@ -607,21 +601,6 @@ void MainWindow::resetGame() {
     m_session->focusGame();
 }
 
-void MainWindow::reopenCurrentSession() {
-    if (m_session->state() != SessionState::Running && m_session->state() != SessionState::Paused) {
-        return;
-    }
-    const auto reply = QMessageBox::question(
-        this,
-        tr("Reopen session"),
-        tr("Close and reopen RetroArch with the current ROM? (Make sure you saved in-game first.)"));
-    if (reply == QMessageBox::Yes) {
-        m_session->restartSession(buildSessionConfig(m_session->currentRomPath()), m_gameHost);
-    } else {
-        m_session->focusGame();
-    }
-}
-
 void MainWindow::toggleMute() {
     if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
         m_session->toggleMute();
@@ -971,9 +950,6 @@ void MainWindow::onHostShortcutTriggered(HostShortcut shortcut) {
     case HostShortcut::ResetGame:
         resetGame();
         break;
-    case HostShortcut::ReopenSession:
-        reopenCurrentSession();
-        break;
     case HostShortcut::CloseGame:
         closeCurrentGame();
         break;
@@ -1001,7 +977,6 @@ void MainWindow::updateActionStates() {
     m_actionCloseGame->setEnabled(active || st == SessionState::Starting);
     m_actionPause->setEnabled(active);
     m_actionReset->setEnabled(active);
-    m_actionReopenSession->setEnabled(active);
     m_actionFastForward->setEnabled(active);
     m_actionShowAchievements->setEnabled(active);
     m_actionRetroArchMenu->setEnabled(active);

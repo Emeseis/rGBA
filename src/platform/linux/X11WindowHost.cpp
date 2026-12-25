@@ -202,7 +202,6 @@ void X11WindowHost::installShortcutGrabs(unsigned long windowId) {
         {XK_Return, Mod1Mask},
         {XK_p, ControlMask},
         {XK_r, ControlMask},
-        {XK_r, ControlMask | ShiftMask},
         {XK_w, ControlMask},
         {XK_q, ControlMask},
         {XK_o, ControlMask},
@@ -269,8 +268,6 @@ void X11WindowHost::processX11Events() {
             emit hostShortcutTriggered(HostShortcut::ToggleFullscreen);
         } else if ((sym == XK_p || sym == XK_P) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::TogglePause);
-        } else if ((sym == XK_r || sym == XK_R) && mods == (ControlMask | ShiftMask)) {
-            emit hostShortcutTriggered(HostShortcut::ReopenSession);
         } else if ((sym == XK_r || sym == XK_R) && mods == ControlMask) {
             emit hostShortcutTriggered(HostShortcut::ResetGame);
         } else if ((sym == XK_w || sym == XK_W) && mods == ControlMask) {

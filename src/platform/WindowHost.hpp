@@ -13,7 +13,6 @@ enum class HostShortcut {
     ToggleFullscreen,
     TogglePause,
     ResetGame,
-    ReopenSession,
     CloseGame,
     QuitApp,
     OpenRom,

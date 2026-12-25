@@ -125,7 +125,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     m_subsetsBtn = new QPushButton(tr("Configure Subsets..."), this);
     m_subsetsBtn->setToolTip(tr(
         "Opens the game page on RetroAchievements to opt in/out of official subsets.\n"
-        "After changing subsets on the website, click Refresh and use Emulation → Reopen Session (Ctrl+Shift+R)."));
+        "After changing subsets on the website, click Refresh and reopen the ROM."));
     m_subsetsBtn->setEnabled(false);
 
     connect(m_refreshBtn, &QPushButton::clicked, this, &AchievementsDialog::refresh);

@@ -41,7 +41,6 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 | `Ctrl+O` | Open ROM |
 | `Ctrl+P` | Pause / Resume |
 | `Ctrl+R` | Reset game (with confirmation) |
-| `Ctrl+Shift+R` | Reopen RetroArch session |
 | `Ctrl+W` | Close current game (with confirmation) |
 | `Ctrl+Q` | Quit rGBA |
 | `F11` / `Alt+Enter` | Toggle fullscreen |

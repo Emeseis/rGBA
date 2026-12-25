@@ -148,7 +148,7 @@ QString AppPaths::findAchievementSound(const QString& retroArchBinary) {
             return file;
         }
     }
-    return {};
+    return QStringLiteral(":/sounds/achievement.wav");
 }
 
 QString AppPaths::findFpsLimiterLibrary() {

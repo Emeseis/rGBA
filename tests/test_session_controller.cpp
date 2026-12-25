@@ -113,7 +113,7 @@ private slots:
         effect.close();
         QFile player(dir.filePath("pw-play"));
         QVERIFY(player.open(QIODevice::WriteOnly));
-        player.write("#!/bin/sh\necho played >> \"$1.played\"\n");
+        player.write("#!/bin/sh\nif [ -s \"$1\" ]; then /bin/cat \"$1\" > \"$0.wav\"; exit; fi\necho played >> \"$1.played\"\n");
         player.close();
         QVERIFY(player.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
 
@@ -142,6 +142,18 @@ private slots:
         QCOMPARE(log.readAll(), QByteArray("played\n"));
         QVERIFY(mute->isChecked());
         QCOMPARE(volume->value(), 42);
+
+        QVERIFY(effect.remove());
+        const QString source = AppPaths::findAchievementSound(settings.retroArchBinary);
+        if (source.startsWith(":/")) { // No system RetroArch effect installed.
+            emit session->achievementUnlocked(4);
+            QFile copy(player.fileName() + ".wav");
+            QFile bundled(source);
+            QVERIFY(bundled.open(QIODevice::ReadOnly));
+            QTRY_COMPARE(copy.size(), bundled.size());
+            QVERIFY(copy.open(QIODevice::ReadOnly));
+            QCOMPARE(copy.readAll(), bundled.readAll());
+        }
     }
 #endif
 

@@ -35,6 +35,7 @@
 #endif
 #include <QStatusBar>
 #include <QTimer>
+#include <QTemporaryFile>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -672,10 +673,7 @@ void MainWindow::playAchievementSound() {
         QApplication::beep();
         statusBar()->showMessage(tr("Unlock sound unavailable. Using the system alert."), 6000);
     };
-    if (path.isEmpty()) {
-        fallback();
-        return;
-    }
+    const bool bundled = path.startsWith(QStringLiteral(":/"));
 #ifdef Q_OS_WIN
     auto* player = new QMediaPlayer(this);
     player->setAudioOutput(new QAudioOutput(player));
@@ -688,7 +686,7 @@ void MainWindow::playAchievementSound() {
             player->deleteLater();
         }
     });
-    player->setSource(QUrl::fromLocalFile(path));
+    player->setSource(bundled ? QUrl(QStringLiteral("qrc") + path) : QUrl::fromLocalFile(path));
     player->play();
 #else
     QString program = QStandardPaths::findExecutable(QStringLiteral("pw-play"));
@@ -712,7 +710,20 @@ void MainWindow::playAchievementSound() {
             fallback();
         }
     });
-    player->start(program, {path});
+    // External players need a filesystem path until playback finishes.
+    QString playbackPath = path;
+    if (bundled) {
+        auto* file = QTemporaryFile::createNativeFile(path);
+        if (!file) {
+            player->deleteLater();
+            fallback();
+            return;
+        }
+        file->setParent(player);
+        playbackPath = file->fileName();
+        file->close();
+    }
+    player->start(program, {playbackPath});
 #endif
 }
 

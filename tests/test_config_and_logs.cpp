@@ -26,6 +26,15 @@ class TestConfigAndLogs final : public QObject {
     Q_OBJECT
 
 private slots:
+    void testBundledAchievementSound() {
+        QFile sound(QStringLiteral(":/sounds/achievement.wav"));
+        QVERIFY(sound.open(QIODevice::ReadOnly));
+        QCOMPARE(sound.read(4), QByteArray("RIFF"));
+        QVERIFY(sound.seek(8));
+        QCOMPARE(sound.read(4), QByteArray("WAVE"));
+        QVERIFY(sound.size() > 44);
+    }
+
     void testLegacySaveLocations_data() {
         QTest::addColumn<bool>("isolated");
         QTest::addColumn<bool>("custom");

@@ -66,6 +66,7 @@ public:
                             int initialTab = TabRetroAchievements,
                             QWidget* parent = nullptr);
 
+    void setActiveVideo(const QString& driver, int targetFps);
     AppSettings resultSettings() const { return m_settings; }
 
 private slots:
@@ -85,6 +86,7 @@ private:
     QWidget* createSpeedPage();
     QWidget* createPathsAndBiosPage();
     QWidget* createAudioVideoPage();
+    bool validSavesDirectory() const;
     void applyUiToSettings();
     void updateAuthStatusUi();
     void setAuthControlsBusy(bool busy);
@@ -129,7 +131,9 @@ private:
     QCheckBox* m_useBiosCheck = nullptr;
     QCheckBox* m_skipBiosIntroCheck = nullptr;
     QLineEdit* m_skipBiosPatternsEdit = nullptr;
-    QCheckBox* m_isolatedSavesCheck = nullptr;
+    QRadioButton* m_customSavesRadio = nullptr;
+    QLabel* m_savesErrorLabel = nullptr;
+    QPushButton* m_openSavesBtn = nullptr;
     QCheckBox* m_autoBackupSavesCheck = nullptr;
     QLineEdit* m_savesDirEdit = nullptr;
     QPushButton* m_savesDirBrowseBtn = nullptr;
@@ -139,6 +143,8 @@ private:
     // Audio & Video / Interface tab
     QComboBox* m_languageCombo = nullptr;
     QComboBox* m_videoDriverCombo = nullptr;
+    QLabel* m_driverNote = nullptr;
+    QString m_activeVideo;
     QComboBox* m_defaultScaleCombo = nullptr;
     QCheckBox* m_muteOnStartCheck = nullptr;
 };

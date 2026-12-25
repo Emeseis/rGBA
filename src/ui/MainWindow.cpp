@@ -120,6 +120,9 @@ MainWindow::MainWindow(WindowHost* windowHost, QWidget* parent)
             this, &MainWindow::onGameWidgetReady);
     connect(m_session, &SessionController::gameWidgetCleared,
             this, &MainWindow::onGameWidgetCleared);
+    connect(m_session, &SessionController::sessionWarning, this, [this](const QString& warning) {
+        statusBar()->showMessage(warning, 10000);
+    });
     connect(m_session, &SessionController::sessionError,
             this, &MainWindow::onSessionError);
     connect(m_windowHost, &WindowHost::hostShortcutTriggered,
@@ -311,14 +314,11 @@ void MainWindow::setupMenus() {
     m_videoDriverGroup = new QActionGroup(this);
     m_videoDriverGroup->setExclusive(true);
 
-#ifdef Q_OS_WIN
-    const QStringList drivers = {QStringLiteral("d3d11"), QStringLiteral("glcore"), QStringLiteral("vulkan")};
-#else
-    const QStringList drivers = {QStringLiteral("glcore"), QStringLiteral("gl"), QStringLiteral("vulkan")};
-#endif
-
-    for (const QString& drv : drivers) {
-        QAction* act = driverMenu->addAction(drv);
+    QStringList drivers = VideoDrivers::available();
+    drivers.prepend(QStringLiteral("auto"));
+    for (const QString& drv : std::as_const(drivers)) {
+        QAction* act = driverMenu->addAction(VideoDrivers::label(drv));
+        act->setData(drv);
         act->setCheckable(true);
         act->setChecked(drv == m_settings.videoDriver);
         m_videoDriverGroup->addAction(act);
@@ -682,16 +682,29 @@ void MainWindow::openSettingsDialog(int initialTab) {
     const AppSettings previous = m_settings;
 
     SettingsDialog dialog(m_settings, initialTab, this);
+    const auto updateActiveDriver = [this, &dialog](SessionState state) {
+        const bool active = state == SessionState::Running || state == SessionState::Paused;
+        dialog.setActiveVideo(active ? m_session->activeConfig().videoDriver : QString(),
+                              active && m_session->activeConfig().shouldUseExternalFpsLimiter()
+                                  ? m_session->activeConfig().targetBaseFps : 0);
+    };
+    connect(m_session, &SessionController::stateChanged, &dialog, updateActiveDriver);
+    updateActiveDriver(m_session->state());
     if (dialog.exec() != QDialog::Accepted) {
         m_session->focusGame();
         return;
     }
 
-    m_settings = dialog.resultSettings();
+    const auto updated = dialog.resultSettings();
     QString saveError;
-    if (!m_settings.save(QString(), &saveError)) {
+    if (!updated.save(QString(), &saveError)) {
         QMessageBox::warning(this, tr("Error saving settings"), saveError);
         return;
+    }
+
+    m_settings = updated;
+    if (previous.cheevosUsername != updated.cheevosUsername || previous.cheevosToken != updated.cheevosToken) {
+        delete m_achievementsDialog.data();
     }
 
     if (!m_settings.romDir.isEmpty()) {
@@ -699,7 +712,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
     }
 
     for (QAction* act : m_videoDriverGroup->actions()) {
-        if (act->text() == m_settings.videoDriver) {
+        if (act->data().toString() == m_settings.videoDriver) {
             act->setChecked(true);
             break;
         }
@@ -727,7 +740,9 @@ void MainWindow::openSettingsDialog(int initialTab) {
         }
         if (previous.useCustomBaseFps && m_settings.useCustomBaseFps
             && m_settings.targetBaseFps != previous.targetBaseFps) {
-            m_session->updateLiveTargetFps(m_settings.targetBaseFps);
+            if (m_session->updateLiveTargetFps(m_settings.targetBaseFps)) {
+                updateSessionStatus();
+            }
         }
 
         // 2) Detect changes that RetroArch only reads on startup
@@ -785,12 +800,15 @@ void MainWindow::showDiagnosticsDialog() {
                    .arg(m_settings.mgbaCorePath.isEmpty() ? tr("(not found)")
                                                           : m_settings.mgbaCorePath);
     summary += tr("Video driver (config / effective): %1 / %2\n")
-                   .arg(m_settings.videoDriver, m_session->activeConfig().effectiveVideoDriver());
+                   .arg(VideoDrivers::label(m_settings.videoDriver),
+                        m_session->state() == SessionState::Idle || m_session->state() == SessionState::Error
+                            ? QStringLiteral("—") : VideoDrivers::label(m_session->activeConfig().videoDriver));
+    const auto& active = m_session->activeConfig();
     summary += tr("Base speed: %1\n")
-                   .arg(m_settings.useCustomBaseFps
+                   .arg(active.shouldUseExternalFpsLimiter()
                             ? tr("%1 FPS (~%2%)")
-                                  .arg(m_settings.targetBaseFps)
-                                  .arg(qRound((static_cast<double>(m_settings.targetBaseFps) / 59.7275) * 100.0))
+                                  .arg(active.targetBaseFps)
+                                  .arg(qRound((static_cast<double>(active.targetBaseFps) / 59.7275) * 100.0))
                             : tr("1× native (~59.73 FPS)"));
     summary += tr("Built-in FPS limiter: %1\n")
                    .arg(AppPaths::findFpsLimiterLibrary().isEmpty() ? tr("(not found)")
@@ -841,14 +859,28 @@ void MainWindow::showAboutDialog() {
     QMessageBox::about(
         this,
         tr("About rGBA"),
-        tr("rGBA 0.1.0\n\n"
+        tr("rGBA %1\n\n"
            "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance using official "
-           "RetroArch + mGBA core with RetroAchievements Hardcore support."));
+           "RetroArch + mGBA core with RetroAchievements Hardcore support.").arg(QCoreApplication::applicationVersion()));
     m_session->focusGame();
 }
 
+void MainWindow::updateSessionStatus() {
+    const auto state = m_session->state();
+    QString text = sessionStateLabel(state);
+    if (state == SessionState::Running || state == SessionState::Paused) {
+        const auto& cfg = m_session->activeConfig();
+        text += QStringLiteral(" · ") + VideoDrivers::label(cfg.videoDriver);
+        if (cfg.shouldUseExternalFpsLimiter()) {
+            text += tr(" · Target %1 FPS").arg(cfg.targetBaseFps);
+        }
+    }
+    m_statusLabel->setText(text);
+    m_statusLabel->setToolTip(text);
+}
+
 void MainWindow::onSessionStateChanged(SessionState state) {
-    m_statusLabel->setText(sessionStateLabel(state));
+    updateSessionStatus();
     updateActionStates();
     updateWindowTitle();
 
@@ -883,7 +915,10 @@ void MainWindow::onGameIdentified(int gameId, const QString& romHash, const QStr
 }
 
 void MainWindow::onAchievementUnlocked(int achievementId) {
-    if (m_achievementsDialog != nullptr) {
+    // Account changes can be saved while the previous RetroArch session keeps running.
+    const auto& active = m_session->activeConfig();
+    if (m_achievementsDialog && active.cheevosUsername == m_settings.cheevosUsername
+        && active.cheevosToken == m_settings.cheevosToken) {
         m_achievementsDialog->markAchievementUnlocked(achievementId);
     }
 }
@@ -927,6 +962,10 @@ void MainWindow::onGameWidgetReady(QWidget* widget) {
 }
 
 void MainWindow::onGameWidgetCleared() {
+    if (m_achievementsDialog) {
+        m_achievementsDialog->setSessionContext(m_settings.cheevosUsername, m_settings.cheevosToken,
+                                                {}, 0, {}, CheevosState::Unknown);
+    }
     m_gameHost->clearEmbeddedWidget();
     m_stack->setCurrentWidget(m_emptyPage);
     m_detectedGameTitle.clear();

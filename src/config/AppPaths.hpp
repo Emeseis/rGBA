@@ -9,7 +9,6 @@ struct DetectedPaths {
     QString mgbaCorePath;
     QString defaultRomDir;
     QString defaultBiosFile;
-    QString defaultSavesDir;
     QString appConfigDir;
     QString isolatedRetroArchDir;
 };
@@ -24,9 +23,9 @@ public:
     static QString findJoypadAutoconfigDir();
     static QString findFpsLimiterLibrary();
     static QString appConfigDir();
-    static QString defaultUserSavesDir();
+    static QString internalSavesDir();
+    static QString legacyDefaultSavesDir();
     static QString isolatedRetroArchDir();
-    static QString isolatedPocSavesDir();
 
     static bool isValidRomFile(const QString& path, QString* errorReason = nullptr);
 };

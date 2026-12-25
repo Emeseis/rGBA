@@ -100,6 +100,7 @@ private:
     void updateActionStates();
     void updateWindowTitle();
     void updateCheevosStatusBar();
+    void updateSessionStatus();
 
     WindowHost* m_windowHost = nullptr;
     SessionController* m_session = nullptr;

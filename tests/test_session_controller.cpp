@@ -1,3 +1,4 @@
+#include "config/AppPaths.hpp"
 #include "FakeWindowHost.hpp"
 #include "session/SessionController.hpp"
 
@@ -37,6 +38,190 @@ private:
     }
 
 private slots:
+    void initTestCase() {
+        qRegisterMetaType<QWidget*>("QWidget*");
+    }
+
+    void testOldTimeoutCannotKillNewSession() {
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        auto proc = std::make_unique<FakeSessionProcess>();
+        auto* raw = proc.get();
+        SessionController ctrl(&host, std::move(proc));
+        auto cfg = makeSyntheticConfig(dir);
+        QVERIFY(ctrl.startSession(cfg, &parent));
+        host.simulateEmbedSuccess();
+        ctrl.restartSession(cfg, &parent);
+        QVERIFY(QMetaObject::invokeMethod(&ctrl, "onStopTimeout"));
+        QCOMPARE(raw->terminateCalls, 1);
+        raw->fakePid++;
+        raw->simulateExit(0);
+        host.simulateEmbedSuccess();
+        QCOMPARE(raw->startCalls, 2);
+        QTest::qWait(1800);
+        QCOMPARE(raw->killCalls, 0);
+    }
+
+    void testRejectedLaunchPreservesActiveConfig() {
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost first, second;
+        SessionController a(&first, std::make_unique<FakeSessionProcess>());
+        SessionController b(&second, std::make_unique<FakeSessionProcess>());
+        auto cfg = makeSyntheticConfig(dir);
+        QVERIFY(a.startSession(cfg, &parent));
+        QFile file(a.activeConfig().sessionDir + "/session_retroarch.cfg");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto original = file.readAll();
+        file.close();
+        cfg.udpPort++;
+        QVERIFY(!b.startSession(cfg, &parent));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll() == original);
+    }
+
+    void testRetryWhileOldProcessIsAlive() {
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        auto proc = std::make_unique<FakeSessionProcess>();
+        auto* raw = proc.get();
+        SessionController ctrl(&host, std::move(proc));
+        auto cfg = makeSyntheticConfig(dir);
+        QVERIFY(ctrl.startSession(cfg, &parent));
+        host.simulateAttachFailure("timeout");
+        QVERIFY(raw->isRunning());
+        ctrl.restartSession(cfg, &parent);
+        QCOMPARE(raw->startCalls, 1);
+        FakeWindowHost other;
+        SessionController competing(&other, std::make_unique<FakeSessionProcess>());
+        QVERIFY(!competing.startSession(cfg, &parent));
+        raw->simulateExit(0);
+        QCOMPARE(raw->startCalls, 2);
+        QCOMPARE(ctrl.state(), SessionState::Starting);
+    }
+
+    void testConcurrentRomsHaveSeparateFiles() {
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost first, second;
+        SessionController a(&first, std::make_unique<FakeSessionProcess>());
+        auto proc = std::make_unique<FakeSessionProcess>();
+        auto* raw = proc.get();
+        SessionController b(&second, std::move(proc));
+        auto cfg = makeSyntheticConfig(dir);
+        QVERIFY(a.startSession(cfg, &parent));
+        cfg.romPath = dir.filePath("Other.gba");
+        QFile other(cfg.romPath);
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.write("rom");
+        other.close();
+        cfg.cheevosUsername = "user";
+        cfg.cheevosToken = "fake-token";
+        QVERIFY(b.startSession(cfg, &parent));
+        const auto runtime = b.activeConfig().sessionDir;
+        QVERIFY(runtime != a.activeConfig().sessionDir);
+        QVERIFY(QFile::exists(runtime + "/session_retroarch.cfg"));
+        second.simulateEmbedSuccess();
+        QVERIFY(!b.updateLiveTargetFps(90));
+        raw->simulateExit(0);
+        QVERIFY(!QDir(runtime).exists());
+        QVERIFY(QDir(cfg.sessionDir + "/states").exists());
+        QVERIFY(QFile::exists(a.activeConfig().sessionDir + "/session_retroarch.cfg"));
+    }
+
+    void testLaunchFailureCleansFilesAndLock() {
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        auto proc = std::make_unique<FakeSessionProcess>();
+        auto* raw = proc.get();
+        raw->shouldStart = false;
+        SessionController ctrl(&host, std::move(proc));
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.cheevosUsername = "user";
+        cfg.cheevosToken = "fake-token";
+        QVERIFY(!ctrl.startSession(cfg, &parent));
+        QVERIFY(!QDir(ctrl.activeConfig().sessionDir).exists());
+        QVERIFY(ctrl.activeConfig().cheevosToken.isEmpty());
+        raw->shouldStart = true;
+        QVERIFY(ctrl.startSession(cfg, &parent));
+    }
+
+    void testMissingLimiterUsesNativeSync() {
+        // Test executables live in tests/, outside the packaged limiter directory.
+        QVERIFY(AppPaths::findFpsLimiterLibrary().isEmpty());
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        SessionController ctrl(&host, std::make_unique<FakeSessionProcess>());
+        QSignalSpy warning(&ctrl, &SessionController::sessionWarning);
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.useCustomBaseFps = true;
+        QVERIFY(ctrl.startSession(cfg, &parent));
+        QCOMPARE(warning.count(), 1);
+        QVERIFY(!ctrl.activeConfig().shouldUseExternalFpsLimiter());
+        QFile file(ctrl.activeConfig().sessionDir + "/session_retroarch.cfg");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto rendered = file.readAll();
+        QVERIFY(rendered.contains(R"(video_vsync = "true")"));
+        QVERIFY(rendered.contains(R"(audio_sync = "true")"));
+    }
+
+    void testBackupRotation_data() {
+        QTest::addColumn<QString>("base");
+        QTest::addColumn<QString>("other");
+        QTest::newRow("brackets") << QString("Jogo [BR]") << QString("Outro");
+        QTest::newRow("prefix") << QString("Jogo") << QString("Jogo.USA");
+    }
+
+    void testBackupRotation() {
+        QFETCH(QString, base);
+        QFETCH(QString, other);
+        QTemporaryDir dir;
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.romPath = dir.filePath(base + ".gba");
+        const QDir backups(cfg.savesDir + "/.rgba-backups");
+        QVERIFY(QDir().mkpath(backups.path()));
+        const auto create = [](const QString& name) {
+            QFile file(name);
+            return file.open(QIODevice::WriteOnly) && file.write("data") == 4;
+        };
+        QVERIFY(create(cfg.romPath));
+        QVERIFY(create(cfg.savesDir + "/" + base + ".srm"));
+        for (const auto& name : {base, other}) {
+            for (int i = 1; i <= 3; ++i) {
+                QVERIFY(create(backups.filePath(name + QString(".2020010%1-120000.srm.bak").arg(i))));
+            }
+        }
+        QWidget parent;
+        FakeWindowHost host;
+        SessionController ctrl(&host, std::make_unique<FakeSessionProcess>());
+        QVERIFY(ctrl.startSession(cfg, &parent));
+        QVERIFY(QFile::exists(ctrl.lastBackupPath()));
+        QCOMPARE(backups.entryList(QDir::Files).size(), 6);
+        QVERIFY(!QFile::exists(backups.filePath(base + ".20200101-120000.srm.bak")));
+        for (int i = 1; i <= 3; ++i) {
+            QVERIFY(QFile::exists(backups.filePath(other + QString(".2020010%1-120000.srm.bak").arg(i))));
+        }
+    }
+
+    void testBiosSourceIsPreserved() {
+        QTemporaryDir dir;
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.biosFile = cfg.sessionDir + "/system/gba_bios.bin";
+        QVERIFY(QDir().mkpath(cfg.sessionDir + "/system"));
+        QFile bios(cfg.biosFile);
+        QVERIFY(bios.open(QIODevice::WriteOnly));
+        QCOMPARE(bios.write(QByteArray(16384, 'b')), 16384);
+        bios.close();
+        QString path;
+        QVERIFY(ConfigBuilder::writeSessionConfigFile(cfg, &path));
+        QVERIFY(bios.open(QIODevice::ReadOnly));
+        QCOMPARE(bios.readAll(), QByteArray(16384, 'b'));
+    }
+
     // P2: full lifecycle (start -> embed -> Hardcore log -> pause -> clean stop)
     void testHappyPathLifecycle() {
         QTemporaryDir tempDir;

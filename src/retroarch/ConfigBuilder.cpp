@@ -32,6 +32,10 @@ QString cfgBool(const QString& key, bool value) {
 
 } // namespace
 
+QString RetroArchSessionConfig::effectiveStatesDir() const {
+    return statesDir.isEmpty() ? QDir(sessionDir).filePath(QStringLiteral("states")) : statesDir;
+}
+
 QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     QString out;
     out.reserve(2048);
@@ -66,7 +70,7 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
         out += cfgLine(QStringLiteral("core_options_path"),
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("retroarch-core-options.cfg"))));
         out += cfgLine(QStringLiteral("savestate_directory"),
-                       QDir::toNativeSeparators(sDir.filePath(QStringLiteral("states"))));
+                       QDir::toNativeSeparators(cfg.effectiveStatesDir()));
         out += cfgLine(QStringLiteral("playlist_directory"),
                        QDir::toNativeSeparators(sDir.filePath(QStringLiteral("playlists"))));
         out += cfgLine(QStringLiteral("system_directory"),
@@ -220,27 +224,30 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
     }
 
     // Ensure isolated subdirectories exist so RetroArch does not ignore them
-    dir.mkpath(QStringLiteral("config/mGBA"));
-    dir.mkpath(QStringLiteral("states"));
-    dir.mkpath(QStringLiteral("playlists"));
-    dir.mkpath(QStringLiteral("system"));
+    if (!dir.mkpath(QStringLiteral("config/mGBA")) || !dir.mkpath(QStringLiteral("playlists"))
+        || !dir.mkpath(QStringLiteral("system")) || !QDir().mkpath(cfg.effectiveStatesDir())) {
+        if (errorReason) {
+            *errorReason = trCfg("Could not create session directory: %1").arg(cfg.sessionDir);
+        }
+        return false;
+    }
 
     // Stage the selected GBA BIOS file as <sessionDir>/system/gba_bios.bin (mGBA's expected filename)
     const QString stagedBiosPath = dir.filePath(QStringLiteral("system/gba_bios.bin"));
-    if (QFile::exists(stagedBiosPath)) {
-        QFile::setPermissions(stagedBiosPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        QFile::remove(stagedBiosPath);
-    }
-    const QString trimmedBios = cfg.biosFile.trimmed();
-    if (cfg.mgbaUseBios && !trimmedBios.isEmpty()) {
-        const QFileInfo biosInfo(trimmedBios);
-        if (biosInfo.exists() && biosInfo.isFile()) {
-            if (!QFile::copy(trimmedBios, stagedBiosPath)) {
-                if (errorReason) {
-                    *errorReason = trCfg("Failed to stage GBA BIOS file: %1").arg(trimmedBios);
-                }
-                return false;
+    const QFileInfo source(cfg.biosFile.trimmed());
+    const QFileInfo destination(stagedBiosPath);
+    const bool sameFile = destination.exists() && source.exists() && source == destination;
+    const bool useFile = cfg.mgbaUseBios && !cfg.biosFile.trimmed().isEmpty();
+    if (!sameFile) {
+        if ((useFile && !source.isFile())
+            || (destination.exists() && !QFile::remove(stagedBiosPath))
+            || (useFile && !QFile::copy(source.filePath(), stagedBiosPath))) {
+            if (errorReason) {
+                *errorReason = trCfg("Failed to stage GBA BIOS file: %1").arg(source.filePath());
             }
+            return false;
+        }
+        if (useFile) {
             QFile::setPermissions(stagedBiosPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         }
     }
@@ -264,6 +271,13 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         return false;
     }
 
+    // Restrict access before committing the file containing the session token.
+    if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        if (errorReason) {
+            *errorReason = trCfg("Failed to write session config file: %1").arg(file.errorString());
+        }
+        return false;
+    }
     QTextStream stream(&file);
     stream << renderSessionConfig(cfg);
     stream.flush();
@@ -274,9 +288,6 @@ bool ConfigBuilder::writeSessionConfigFile(const RetroArchSessionConfig& cfg,
         }
         return false;
     }
-
-    // Restrict permissions because the session config may contain cheevos_token
-    QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 
     // Write isolated mGBA core options to both core_options_path and config/mGBA/mGBA.opt
     const QString coreOptsContent = renderMgbaCoreOptions(cfg);

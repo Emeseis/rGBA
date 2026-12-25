@@ -30,6 +30,7 @@ public:
     QString achievementSummary() const { return m_achievementSummary; }
     const QStringList& recentSanitizedLogs() const { return m_recentLogs; }
 
+    static bool isVideoInitFailure(const QString& line);
     static QString sanitizeLine(const QString& line);
 
 private:

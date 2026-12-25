@@ -8,11 +8,11 @@
 namespace rgba {
 
 struct AppSettings {
-    int schemaVersion = 1;
+    int schemaVersion = 2;
 
     // Transferable preferences
     QString language = QStringLiteral("auto"); // "auto", "en", "pt_BR"
-    QString videoDriver;
+    QString videoDriver = QStringLiteral("auto");
     int defaultScale = 0; // 0 = automatic (5x if it fits, otherwise 3x), 1..8 = fixed
     bool muteAudioOnStart = false;
     bool showFpsCounter = true;
@@ -42,8 +42,9 @@ struct AppSettings {
     QString mgbaCorePath;
     QString romDir;
     QString biosFile;
-    QString savesDir;
-    bool useIsolatedPocSaves = false;
+    QString savesDir; // Remember the custom choice while using the internal folder.
+    QString internalSavesOverride; // Only for profiles that already used the old isolated folder.
+    bool useInternalSaves = true;
     bool autoBackupSaves = true;
     QStringList recentRoms;
 
@@ -55,6 +56,7 @@ struct AppSettings {
         return !cheevosUsername.trimmed().isEmpty() && !cheevosToken.trimmed().isEmpty();
     }
 
+    QString internalSavesDir() const;
     QString effectiveSavesDir() const;
     QString effectiveLanguage(const QString& systemLocaleName = QString()) const;
     bool shouldSkipBiosForRom(const QString& romPath, bool* matchedException = nullptr) const;

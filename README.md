@@ -34,6 +34,23 @@ Single-window GBA gameplay with official <strong>RetroAchievements Hardcore</str
 
 ---
 
+## Video drivers
+
+**Tools → Settings → Audio & Video** defaults to **Automatic (recommended)** on new installations. Existing driver preferences are kept. A manual choice gets priority among compatible drivers.
+
+| Platform | Automatic at native speed | Automatic with custom FPS |
+|---|---|---|
+| Windows | Direct3D 11 → OpenGL Core → Vulkan | Vulkan → Direct3D 11¹ → OpenGL Core¹ |
+| Linux | OpenGL Core → OpenGL → Vulkan | OpenGL Core → OpenGL → Vulkan¹ |
+
+¹ These drivers run at native speed if all drivers compatible with the limiter fail. The status bar shows the session driver and any custom FPS target. Settings shows the current session and the planned driver for the next launch.
+
+If RetroArch reports a video initialization failure before the game window is embedded, rGBA waits for the process to exit and tries each remaining driver once. Retries keep the save lock and the original backup. They do not change your saved preference.
+
+## Save files
+
+In **Tools → Settings → Paths & BIOS**, choose the internal rGBA folder or a custom directory under **Save files**. **Open folder** shows the selected location. New installations use the internal folder. Upgrades keep the existing save location, including the old isolated folder if it was enabled. Changing folders does not move saves or backups.
+
 ## Shortcuts
 
 | Shortcut | Action |

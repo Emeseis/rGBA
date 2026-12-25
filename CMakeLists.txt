@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(rGBA
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance with RetroArch and RetroAchievements Hardcore"
     LANGUAGES CXX
 )
@@ -37,6 +37,7 @@ add_library(rgba_core STATIC
     src/input/InputConfig.hpp
     src/input/InputConfig.cpp
     src/platform/WindowHost.hpp
+    src/retroarch/VideoDrivers.hpp
     src/retroarch/ConfigBuilder.hpp
     src/retroarch/ConfigBuilder.cpp
     src/retroarch/LogParser.hpp
@@ -58,6 +59,8 @@ add_library(rgba_core STATIC
     src/ui/SettingsDialog.cpp
     resources/resources.qrc
 )
+
+target_compile_definitions(rgba_core PUBLIC RGBA_VERSION="${PROJECT_VERSION}")
 
 target_include_directories(rgba_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -127,9 +130,10 @@ endif()
 
 # Main executable
 if(WIN32)
+    configure_file(packaging/windows/rgba.rc "${CMAKE_CURRENT_BINARY_DIR}/rgba.rc" @ONLY)
     add_executable(rGBA WIN32
         src/app/main.cpp
-        packaging/windows/rgba.rc
+        "${CMAKE_CURRENT_BINARY_DIR}/rgba.rc"
     )
 else()
     add_executable(rGBA

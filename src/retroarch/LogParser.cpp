@@ -5,6 +5,19 @@
 
 namespace rgba {
 
+bool LogParser::isVideoInitFailure(const QString& line) {
+    // Match startup diagnostics, excluding unrelated input, shader, filter and core errors.
+    static const QRegularExpression pattern(
+        QStringLiteral(R"(cannot open (?:threaded )?video driver|)"
+                       R"(failed to (?:open|init(?:ialize)?) (?:the )?video driver|)"
+                       R"(video driver initialization failed|fatal error received in video_driver_init_internal|)"
+                       R"(\[(?:vulkan|glcore|gl|d3d11)\]:? (?:failed to (?:get vulkan context|set video mode|)"
+                       R"(create (?:vulkan instance|device|swapchain)|open vulkan loader)|)"
+                       R"(hardware rendering context initialization failed))"),
+        QRegularExpression::CaseInsensitiveOption);
+    return pattern.match(line).hasMatch();
+}
+
 QString LogParser::sanitizeLine(const QString& line) {
     static const QRegularExpression secretPattern(
         QStringLiteral("(cheevos_(?:password|token)\\s*=\\s*\"?)([^\"\\s]+)(\"?)"),

@@ -1,4 +1,6 @@
 #include "ui/SettingsDialog.hpp"
+#include "config/AppPaths.hpp"
+#include "retroarch/VideoDrivers.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -337,6 +339,7 @@ QWidget* SettingsDialog::createSpeedPage() {
     m_customSpeedRadio = new QRadioButton(
         tr("Custom target FPS (separate from fast-forward)"), baseGroup);
     m_nativeSpeedRadio->setChecked(!m_settings.useCustomBaseFps);
+    m_customSpeedRadio->setObjectName(QStringLiteral("customSpeed"));
     m_customSpeedRadio->setChecked(m_settings.useCustomBaseFps);
 
     connect(m_nativeSpeedRadio, &QRadioButton::toggled, this, &SettingsDialog::updateSpeedUiState);
@@ -415,7 +418,7 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     auto* page = new QWidget(scroll);
     auto* layout = new QVBoxLayout(page);
 
-    auto* gamesGroup = new QGroupBox(tr("Game, BIOS, and save directories"), page);
+    auto* gamesGroup = new QGroupBox(tr("Games"), page);
     auto* gamesForm = makeResponsiveForm(gamesGroup);
 
     m_romDirEdit = new QLineEdit(m_settings.romDir, gamesGroup);
@@ -429,10 +432,75 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
     });
     gamesForm->addRow(tr("GBA ROMs:"), makeBrowseRow(m_romDirEdit, romBrowse));
 
-    m_biosFileEdit = new QLineEdit(m_settings.biosFile, gamesGroup);
+    layout->addWidget(gamesGroup);
+
+    auto* savesGroup = new QGroupBox(tr("Save files"), page);
+    auto* savesLayout = new QVBoxLayout(savesGroup);
+    auto* internal = new QRadioButton(tr("Use rGBA’s internal folder (recommended)"), savesGroup);
+    internal->setObjectName(QStringLiteral("internalSaves"));
+    internal->setToolTip(QDir::toNativeSeparators(m_settings.internalSavesDir()));
+    m_customSavesRadio = new QRadioButton(tr("Use a custom directory"), savesGroup);
+    m_customSavesRadio->setObjectName(QStringLiteral("customSaves"));
+    internal->setChecked(m_settings.useInternalSaves);
+    m_customSavesRadio->setChecked(!m_settings.useInternalSaves);
+    savesLayout->addWidget(internal);
+    savesLayout->addWidget(m_customSavesRadio);
+
+    m_savesDirEdit = new QLineEdit(savesGroup);
+    m_savesDirEdit->setObjectName(QStringLiteral("savesDirectory"));
+    m_savesDirEdit->setAccessibleName(tr("Saves (.srm):"));
+    // Keep the active path readable when the internal folder is selected.
+    auto palette = m_savesDirEdit->palette();
+    palette.setColor(QPalette::Disabled, QPalette::Text, palette.color(QPalette::Active, QPalette::Text));
+    m_savesDirEdit->setPalette(palette);
+    m_savesDirBrowseBtn = new QPushButton(tr("Browse..."), savesGroup);
+    m_savesDirBrowseBtn->setObjectName(QStringLiteral("browseSaves"));
+    m_openSavesBtn = new QPushButton(tr("Open folder"), savesGroup);
+    auto* savesRow = makeBrowseRow(m_savesDirEdit, m_savesDirBrowseBtn);
+    savesRow->addWidget(m_openSavesBtn);
+    savesLayout->addLayout(savesRow);
+    m_savesErrorLabel = makeResponsiveLabel(savesGroup);
+    m_savesErrorLabel->setStyleSheet(QStringLiteral("color: #e06c75;"));
+    m_savesErrorLabel->hide();
+    savesLayout->addWidget(m_savesErrorLabel);
+
+    connect(m_customSavesRadio, &QRadioButton::toggled, this, [this](bool custom) {
+        m_savesDirEdit->setText(custom ? m_settings.savesDir : m_settings.internalSavesDir());
+        updateSavesInputState();
+    });
+    connect(m_savesDirEdit, &QLineEdit::textChanged, this, [this](const QString& path) {
+        if (m_customSavesRadio->isChecked()) {
+            m_settings.savesDir = path;
+        }
+        updateSavesInputState();
+    });
+    m_savesDirEdit->setText(m_settings.useInternalSaves ? m_settings.internalSavesDir() : m_settings.savesDir);
+    connect(m_savesDirBrowseBtn, &QPushButton::clicked, this, [this]() {
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Select saves (.srm) directory"), m_savesDirEdit->text());
+        if (!dir.isEmpty()) {
+            m_savesDirEdit->setText(dir);
+        }
+    });
+    connect(m_openSavesBtn, &QPushButton::clicked, this, [this]() {
+        const QString target = m_savesDirEdit->text().trimmed();
+        if (!QDir().mkpath(target) || !QDesktopServices::openUrl(QUrl::fromLocalFile(target))) {
+            m_savesErrorLabel->setText(tr("Could not access saves directory: %1").arg(target));
+            m_savesErrorLabel->show();
+        }
+    });
+
+    m_autoBackupSavesCheck = new QCheckBox(tr("Back up saves automatically (keep the last 3 per game)"), savesGroup);
+    m_autoBackupSavesCheck->setChecked(m_settings.autoBackupSaves);
+    savesLayout->addWidget(m_autoBackupSavesCheck);
+    layout->addWidget(savesGroup);
+
+    auto* biosGroup = new QGroupBox(tr("BIOS"), page);
+    auto* biosForm = makeResponsiveForm(biosGroup);
+    m_biosFileEdit = new QLineEdit(m_settings.biosFile, biosGroup);
     m_biosFileEdit->setPlaceholderText(tr("Optional (e.g. gba_bios.bin or open_gba_bios.bin)"));
     connect(m_biosFileEdit, &QLineEdit::textChanged, this, &SettingsDialog::refreshBiosStatus);
-    auto* biosBrowse = new QPushButton(tr("Browse..."), gamesGroup);
+    auto* biosBrowse = new QPushButton(tr("Browse..."), biosGroup);
     connect(biosBrowse, &QPushButton::clicked, this, [this]() {
         const QString current = m_biosFileEdit->text().trimmed();
         const QString startDir = !current.isEmpty()
@@ -447,70 +515,34 @@ QWidget* SettingsDialog::createPathsAndBiosPage() {
             m_biosFileEdit->setText(file);
         }
     });
-    auto* biosClear = new QPushButton(tr("Clear"), gamesGroup);
+    auto* biosClear = new QPushButton(tr("Clear"), biosGroup);
     connect(biosClear, &QPushButton::clicked, m_biosFileEdit, &QLineEdit::clear);
     auto* biosRow = new QHBoxLayout();
     biosRow->setContentsMargins(0, 0, 0, 0);
     biosRow->addWidget(m_biosFileEdit, 1);
     biosRow->addWidget(biosBrowse);
     biosRow->addWidget(biosClear);
-    gamesForm->addRow(tr("GBA BIOS file:"), biosRow);
+    biosForm->addRow(tr("GBA BIOS file:"), biosRow);
 
-    m_biosStatusLabel = makeResponsiveLabel(gamesGroup);
-    gamesForm->addRow(QString(), m_biosStatusLabel);
+    m_biosStatusLabel = makeResponsiveLabel(biosGroup);
+    biosForm->addRow(m_biosStatusLabel);
 
     m_useBiosCheck = new QCheckBox(
-        tr("Use GBA BIOS file when available (mgba_use_bios)"), gamesGroup);
+        tr("Use external BIOS when available"), biosGroup);
     m_useBiosCheck->setChecked(m_settings.useBios);
-    gamesForm->addRow(QString(), m_useBiosCheck);
+    biosForm->addRow(m_useBiosCheck);
 
     m_skipBiosIntroCheck = new QCheckBox(
-        tr("Skip BIOS boot intro in all games (mgba_skip_bios)"), gamesGroup);
+        tr("Skip BIOS intro in all games"), biosGroup);
     m_skipBiosIntroCheck->setChecked(m_settings.skipBiosIntro);
-    gamesForm->addRow(QString(), m_skipBiosIntroCheck);
+    biosForm->addRow(m_skipBiosIntroCheck);
 
     m_skipBiosPatternsEdit = new QLineEdit(
-        m_settings.skipBiosRomPatterns.join(QStringLiteral(", ")), gamesGroup);
+        m_settings.skipBiosRomPatterns.join(QStringLiteral(", ")), biosGroup);
     m_skipBiosPatternsEdit->setPlaceholderText(tr("e.g. Professor Oak, FireRed Hack"));
-    gamesForm->addRow(tr("BIOS skip exceptions:"), m_skipBiosPatternsEdit);
+    biosForm->addRow(tr("Skip intro for:"), m_skipBiosPatternsEdit);
 
-    m_isolatedSavesCheck = new QCheckBox(
-        tr("Use isolated test saves folder (for testing without touching your main .srm saves)"), gamesGroup);
-    m_isolatedSavesCheck->setChecked(m_settings.useIsolatedPocSaves);
-    connect(m_isolatedSavesCheck, &QCheckBox::toggled, this, &SettingsDialog::updateSavesInputState);
-    gamesForm->addRow(QString(), m_isolatedSavesCheck);
-
-    m_savesDirEdit = new QLineEdit(m_settings.savesDir, gamesGroup);
-    m_savesDirBrowseBtn = new QPushButton(tr("Browse..."), gamesGroup);
-    connect(m_savesDirBrowseBtn, &QPushButton::clicked, this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select saves (.srm) directory"), m_savesDirEdit->text());
-        if (!dir.isEmpty()) {
-            m_savesDirEdit->setText(dir);
-        }
-    });
-    auto* openSavesBtn = new QPushButton(tr("Open folder"), gamesGroup);
-    connect(openSavesBtn, &QPushButton::clicked, this, [this]() {
-        AppSettings tmp = m_settings;
-        tmp.useIsolatedPocSaves = m_isolatedSavesCheck->isChecked();
-        tmp.savesDir = m_savesDirEdit->text().trimmed();
-        const QString target = tmp.effectiveSavesDir();
-        QDir().mkpath(target);
-        QDesktopServices::openUrl(QUrl::fromLocalFile(target));
-    });
-    auto* savesRow = new QHBoxLayout();
-    savesRow->setContentsMargins(0, 0, 0, 0);
-    savesRow->addWidget(m_savesDirEdit, 1);
-    savesRow->addWidget(m_savesDirBrowseBtn);
-    savesRow->addWidget(openSavesBtn);
-    gamesForm->addRow(tr("Saves (.srm):"), savesRow);
-
-    m_autoBackupSavesCheck = new QCheckBox(
-        tr("Automatically back up .srm before launching (keeps last 3)"), gamesGroup);
-    m_autoBackupSavesCheck->setChecked(m_settings.autoBackupSaves);
-    gamesForm->addRow(QString(), m_autoBackupSavesCheck);
-
-    layout->addWidget(gamesGroup);
+    layout->addWidget(biosGroup);
 
     auto* engineGroup = new QGroupBox(tr("RetroArch engine and mGBA core"), page);
     auto* engineForm = makeResponsiveForm(engineGroup);
@@ -573,16 +605,17 @@ QWidget* SettingsDialog::createAudioVideoPage() {
     auto* form = makeResponsiveForm(avGroup);
 
     m_videoDriverCombo = new QComboBox(avGroup);
-#ifdef Q_OS_WIN
-    m_videoDriverCombo->addItems({QStringLiteral("d3d11"), QStringLiteral("glcore"), QStringLiteral("vulkan")});
-#else
-    m_videoDriverCombo->addItems({QStringLiteral("glcore"), QStringLiteral("gl"), QStringLiteral("vulkan")});
-#endif
-    const int idx = m_videoDriverCombo->findText(m_settings.videoDriver);
-    if (idx >= 0) {
-        m_videoDriverCombo->setCurrentIndex(idx);
+    m_videoDriverCombo->setObjectName(QStringLiteral("videoDriver"));
+    m_videoDriverCombo->addItem(VideoDrivers::label(QStringLiteral("auto")), QStringLiteral("auto"));
+    for (const auto& driver : VideoDrivers::available()) {
+        m_videoDriverCombo->addItem(VideoDrivers::label(driver), driver);
     }
+    m_videoDriverCombo->setCurrentIndex(qMax(0, m_videoDriverCombo->findData(m_settings.videoDriver)));
     form->addRow(tr("Video driver:"), m_videoDriverCombo);
+    m_driverNote = makeResponsiveLabel(avGroup);
+    m_driverNote->setObjectName(QStringLiteral("videoDriverNote"));
+    form->addRow(m_driverNote);
+    connect(m_videoDriverCombo, &QComboBox::currentIndexChanged, this, &SettingsDialog::updateSpeedUiState);
 
     m_defaultScaleCombo = new QComboBox(avGroup);
     m_defaultScaleCombo->addItem(tr("Automatic (5× if it fits, otherwise 3×)"), 0);
@@ -670,6 +703,12 @@ void SettingsDialog::onLoginFinished(const LoginResult& result) {
 }
 
 void SettingsDialog::onSaveClicked() {
+    if (!validSavesDirectory()) {
+        m_sidebar->setCurrentRow(TabPathsAndBios);
+        m_savesDirEdit->setFocus();
+        return;
+    }
+
     // Prevent saving duplicate key bindings
     if (!m_settings.input.findConflicts().isEmpty()) {
         m_sidebar->setCurrentRow(TabControls);
@@ -730,14 +769,16 @@ void SettingsDialog::applyUiToSettings() {
             m_settings.skipBiosRomPatterns.append(trimmed);
         }
     }
-    m_settings.useIsolatedPocSaves = m_isolatedSavesCheck->isChecked();
+    m_settings.useInternalSaves = !m_customSavesRadio->isChecked();
     m_settings.autoBackupSaves = m_autoBackupSavesCheck->isChecked();
-    m_settings.savesDir = m_savesDirEdit->text().trimmed();
+    if (!m_settings.useInternalSaves) {
+        m_settings.savesDir = m_savesDirEdit->text().trimmed();
+    }
     m_settings.retroArchBinary = m_retroArchBinEdit->text().trimmed();
     m_settings.mgbaCorePath = m_mgbaCoreEdit->text().trimmed();
 
     m_settings.language = m_languageCombo->currentData().toString();
-    m_settings.videoDriver = m_videoDriverCombo->currentText();
+    m_settings.videoDriver = m_videoDriverCombo->currentData().toString();
     m_settings.defaultScale = m_defaultScaleCombo->currentData().toInt();
     m_settings.muteAudioOnStart = m_muteOnStartCheck->isChecked();
 }
@@ -782,6 +823,17 @@ void SettingsDialog::restoreDefaultControls() {
     updateControlConflicts();
 }
 
+void SettingsDialog::setActiveVideo(const QString& driver, int targetFps) {
+    m_activeVideo.clear();
+    if (!driver.isEmpty()) {
+        m_activeVideo = targetFps > 0
+            ? tr("Current session: %1 · Target %2 FPS").arg(VideoDrivers::label(driver)).arg(targetFps)
+            : tr("Current session: %1 · Native speed").arg(VideoDrivers::label(driver));
+        m_activeVideo += QLatin1Char('\n');
+    }
+    updateSpeedUiState();
+}
+
 void SettingsDialog::updateSpeedUiState() {
     const bool custom = m_customSpeedRadio->isChecked();
     m_targetBaseFpsSpin->setEnabled(custom);
@@ -791,22 +843,21 @@ void SettingsDialog::updateSpeedUiState() {
     const int percent = qRound((static_cast<double>(fps) / 59.7275) * 100.0);
     m_targetBasePercentLabel->setText(tr("(~%1% of GBA)").arg(percent));
 
-    if (custom) {
-#if defined(Q_OS_LINUX)
-        m_speedNoteLabel->setText(
-            tr("On Linux, custom target FPS uses rGBA's built-in GLX/EGL frame limiter "
-               "(selecting glcore if Vulkan is active) and keeps Space/Tab free for unlimited fast-forward. "
-               "Target FPS changes apply live when already in custom speed mode."));
-#else
-        m_speedNoteLabel->setText(
-            tr("On Windows, custom target FPS uses rGBA's built-in Vulkan frame limiter layer "
-               "(selecting vulkan automatically when active) and keeps Space/Tab free for unlimited fast-forward. "
-               "Target FPS changes apply live when already in custom speed mode."));
-#endif
-    } else {
-        m_speedNoteLabel->setText(
-            tr("Uses the exact native GBA clock (~59.73 FPS) with Space/Tab for fast-forward."));
+    const bool limited = custom && !AppPaths::findFpsLimiterLibrary().isEmpty();
+    const auto preferred = m_videoDriverCombo->currentData().toString();
+    const auto driver = VideoDrivers::attempts(preferred, limited).first();
+    QString next = limited ? tr("Next launch: %1 · Target %2 FPS").arg(VideoDrivers::label(driver)).arg(fps)
+                           : tr("Next launch: %1 · Native speed").arg(VideoDrivers::label(driver));
+    if (custom && !limited) {
+        next += QLatin1Char('\n') + tr("FPS limiter not found. Using native speed.");
+    } else if (limited && preferred != QStringLiteral("auto") && preferred != driver) {
+        next += QLatin1Char('\n') + tr("Custom FPS requires a different driver. Your selection is preserved.");
     }
+    m_driverNote->setText(m_activeVideo + next);
+    const QString hint = custom
+        ? tr("Target FPS changes apply live when the limiter is active. Space/Tab control fast-forward.")
+        : tr("Uses the exact native GBA clock (~59.73 FPS) with Space/Tab for fast-forward.");
+    m_speedNoteLabel->setText(m_activeVideo + next + QStringLiteral("\n\n") + hint);
 }
 
 void SettingsDialog::updateAuthStatusUi() {
@@ -850,10 +901,23 @@ void SettingsDialog::refreshBiosStatus() {
     m_biosStatusLabel->setText(msg);
 }
 
+bool SettingsDialog::validSavesDirectory() const {
+    if (!m_customSavesRadio->isChecked()) {
+        return true;
+    }
+    const QString path = m_savesDirEdit->text().trimmed();
+    const QFileInfo info(path);
+    return !path.isEmpty() && (!info.exists() || info.isDir());
+}
+
 void SettingsDialog::updateSavesInputState() {
-    const bool isolated = m_isolatedSavesCheck->isChecked();
-    m_savesDirEdit->setEnabled(!isolated);
-    m_savesDirBrowseBtn->setEnabled(!isolated);
+    const bool custom = m_customSavesRadio->isChecked();
+    m_savesDirEdit->setEnabled(custom);
+    m_savesDirBrowseBtn->setEnabled(custom);
+    const bool invalid = !validSavesDirectory();
+    m_openSavesBtn->setEnabled(!invalid);
+    m_savesErrorLabel->setText(tr("Choose a directory for your saves."));
+    m_savesErrorLabel->setVisible(invalid);
 }
 
 } // namespace rgba

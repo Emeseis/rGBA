@@ -6,10 +6,16 @@
 #include "retroarch/RetroAchievementsAuth.hpp"
 #include "retroarch/RetroAchievementsClient.hpp"
 #include "retroarch/UdpCommandClient.hpp"
+#include "ui/SettingsDialog.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineEdit>
+#include <QRadioButton>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUdpSocket>
 #include <QtTest/QtTest>
@@ -20,6 +26,86 @@ class TestConfigAndLogs final : public QObject {
     Q_OBJECT
 
 private slots:
+    void testLegacySaveLocations_data() {
+        QTest::addColumn<bool>("isolated");
+        QTest::addColumn<bool>("custom");
+        QTest::newRow("custom") << false << true;
+        QTest::newRow("isolated-with-custom") << true << true;
+        QTest::newRow("automatic") << false << false;
+        QTest::newRow("isolated") << true << false;
+    }
+
+    void testLegacySaveLocations() {
+        QFETCH(bool, isolated);
+        QFETCH(bool, custom);
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const QString previous = custom ? profile.filePath("Meus saves [GBA]") : AppPaths::legacyDefaultSavesDir();
+        const QString expected = isolated ? profile.filePath("retroarch/poc_saves") : previous;
+        QJsonObject paths{{"useIsolatedPocSaves", isolated}, {"autoBackupSaves", false}};
+        if (custom) {
+            paths.insert("savesDir", previous);
+        }
+        QFile settings(profile.filePath("settings.json"));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write(QJsonDocument(QJsonObject{{"version", 1}, {"localPaths", paths}}).toJson());
+        settings.close();
+
+        const auto migrated = AppSettings::load(profile.path());
+        QCOMPARE(migrated.effectiveSavesDir(), expected);
+        QCOMPARE(migrated.savesDir, previous);
+        QCOMPARE(migrated.useInternalSaves, isolated || previous == AppPaths::internalSavesDir());
+        QVERIFY(!migrated.autoBackupSaves);
+        QVERIFY(migrated.save(profile.path()));
+        QVERIFY(settings.open(QIODevice::ReadOnly));
+        const auto saved = QJsonDocument::fromJson(settings.readAll()).object();
+        QCOMPARE(saved.value("version").toInt(), 2);
+        QVERIFY(!saved.value("localPaths").toObject().contains("useIsolatedPocSaves"));
+        settings.close();
+        auto reloaded = AppSettings::load(profile.path());
+        QCOMPARE(reloaded.effectiveSavesDir(), expected);
+        reloaded.useInternalSaves = false;
+        QCOMPARE(reloaded.effectiveSavesDir(), previous);
+    }
+
+    void testSaveDirectoryControls() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const auto initial = AppSettings::load(profile.path());
+        QVERIFY(initial.useInternalSaves);
+        QCOMPARE(initial.effectiveSavesDir(), AppPaths::internalSavesDir());
+
+        SettingsDialog dialog(initial, SettingsDialog::TabPathsAndBios);
+        auto* internal = dialog.findChild<QRadioButton*>("internalSaves");
+        auto* custom = dialog.findChild<QRadioButton*>("customSaves");
+        auto* edit = dialog.findChild<QLineEdit*>("savesDirectory");
+        auto* browse = dialog.findChild<QPushButton*>("browseSaves");
+        QVERIFY(internal && custom && edit && browse);
+        QVERIFY(internal->isChecked());
+        QVERIFY(!edit->isEnabled() && !browse->isEnabled());
+        QCOMPARE(edit->text(), initial.effectiveSavesDir());
+        custom->click();
+        QVERIFY(edit->isEnabled() && browse->isEnabled());
+        edit->clear();
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onSaveClicked"));
+        QVERIFY(dialog.result() != QDialog::Accepted);
+        const QString chosen = profile.filePath("Saves GBA");
+        edit->setText(chosen);
+        internal->click();
+        QCOMPARE(edit->text(), initial.effectiveSavesDir());
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onSaveClicked"));
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QVERIFY(dialog.resultSettings().save(profile.path()));
+
+        SettingsDialog reopened(AppSettings::load(profile.path()), SettingsDialog::TabPathsAndBios);
+        reopened.findChild<QRadioButton*>("customSaves")->click();
+        QCOMPARE(reopened.findChild<QLineEdit*>("savesDirectory")->text(), chosen);
+        QVERIFY(QMetaObject::invokeMethod(&reopened, "onSaveClicked"));
+        QCOMPARE(reopened.resultSettings().effectiveSavesDir(), chosen);
+        QVERIFY(reopened.resultSettings().save(profile.path()));
+        QCOMPARE(AppSettings::load(profile.path()).effectiveSavesDir(), chosen);
+    }
+
     void testConfigBuilderWithAccentsSpacesAndBrackets() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
@@ -120,6 +206,52 @@ private slots:
 
         const auto invalidJson = RetroAchievementsAuth::parseLoginResponse("not-json");
         QVERIFY(!invalidJson.success);
+    }
+
+    void testLogoutAfterMigration() {
+#ifndef Q_OS_LINUX
+        QSKIP("Linux only");
+#else
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto original = qgetenv("XDG_CONFIG_HOME");
+        const auto restore = qScopeGuard([original] {
+            if (original.isNull()) qunsetenv("XDG_CONFIG_HOME");
+            else qputenv("XDG_CONFIG_HOME", original);
+        });
+        qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        const QDir base(AppPaths::appConfigDir());
+        QVERIFY(base.absolutePath().startsWith(dir.path() + "/"));
+        AppSettings legacy;
+        legacy.cheevosUsername = "test";
+        legacy.cheevosToken = "fake-token";
+        QVERIFY(legacy.save(base.filePath("rGBA")));
+        auto migrated = AppSettings::load();
+        QVERIFY(migrated.hasCheevosCredentials());
+        QVERIFY(base.mkpath("retroarch"));
+        QFile oldSession(base.filePath("retroarch/session_retroarch.cfg"));
+        QVERIFY(oldSession.open(QIODevice::WriteOnly));
+        oldSession.write("cheevos_token = fake-token");
+        oldSession.close();
+        migrated.cheevosUsername.clear();
+        migrated.cheevosToken.clear();
+        QVERIFY(migrated.save());
+        QVERIFY(!oldSession.exists());
+        QVERIFY(!base.exists("rGBA/credentials.json"));
+        QVERIFY(!AppSettings::load().hasCheevosCredentials());
+        // Simulate a stale source left behind by an older installation.
+        QVERIFY(legacy.save(base.filePath("rGBA")));
+        QVERIFY(!AppSettings::load().hasCheevosCredentials());
+#endif
+    }
+
+    void testLogoutReportsRemovalFailure() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir(dir.path()).mkdir("credentials.json"));
+        QString error;
+        QVERIFY(!AppSettings{}.save(dir.path(), &error));
+        QVERIFY(!error.isEmpty());
     }
 
     void testAppSettingsPersistenceAndCredentialSeparation() {

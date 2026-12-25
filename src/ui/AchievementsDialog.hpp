@@ -22,7 +22,7 @@ class AchievementsDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    explicit AchievementsDialog(QWidget* parent = nullptr);
+    explicit AchievementsDialog(QWidget* parent = nullptr, QNetworkAccessManager* network = nullptr);
 
     void setSessionContext(const QString& username,
                            const QString& token,

@@ -75,7 +75,7 @@ public:
     bool start(const QString& program,
                const QStringList& args,
                const QProcessEnvironment& env) override {
-        Q_UNUSED(env);
+        lastEnvironment = env;
         lastProgram = program;
         lastArgs = args;
         startCalls++;
@@ -114,6 +114,7 @@ public:
     bool running = false;
     qint64 fakePid = 4242;
     QString fakeError = QStringLiteral("Simulated process start error");
+    QProcessEnvironment lastEnvironment;
     QString lastProgram;
     QStringList lastArgs;
     int startCalls = 0;

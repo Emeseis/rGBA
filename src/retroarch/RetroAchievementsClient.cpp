@@ -99,7 +99,7 @@ QNetworkRequest makeConnectRequest() {
     QNetworkRequest req{QUrl(kConnectEndpoint)};
     req.setHeader(QNetworkRequest::ContentTypeHeader,
                   QStringLiteral("application/x-www-form-urlencoded"));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/0.1.0"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/" RGBA_VERSION));
     req.setTransferTimeout(15000);
     return req;
 }
@@ -193,13 +193,15 @@ int GameAchievementsData::earnedHardcorePoints() const {
     return pts;
 }
 
-RetroAchievementsClient::RetroAchievementsClient(QObject* parent)
-    : QObject(parent), m_nam(this) {}
+RetroAchievementsClient::RetroAchievementsClient(QObject* parent, QNetworkAccessManager* network)
+    : QObject(parent), m_nam(network ? network : new QNetworkAccessManager(this)) {}
 
 void RetroAchievementsClient::fetchGameAchievements(const QString& username,
                                                     const QString& token,
                                                     const QString& romHash,
                                                     int fallbackGameId) {
+    ++m_generation;
+    m_unlockError = false;
     m_pendingData = GameAchievementsData{};
     m_pendingData.romHash = romHash;
     m_pendingUnlockRequests = 0;
@@ -228,10 +230,13 @@ void RetroAchievementsClient::fetchGameAchievements(const QString& username,
     form.addQueryItem(QStringLiteral("t"), token.trimmed());
     form.addQueryItem(QStringLiteral("m"), romHash.trimmed().toLower());
 
-    QNetworkReply* reply = m_nam.post(makeConnectRequest(), form.toString(QUrl::FullyEncoded).toUtf8());
+    QNetworkReply* reply = m_nam->post(makeConnectRequest(), form.toString(QUrl::FullyEncoded).toUtf8());
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, username, token, romHash, fallbackGameId]() {
+            [this, reply, username, token, romHash, fallbackGameId, generation = m_generation]() {
                 reply->deleteLater();
+                if (generation != m_generation) {
+                    return;
+                }
                 const QByteArray body = reply->readAll();
                 if (reply->error() != QNetworkReply::NoError && body.isEmpty()) {
                     GameAchievementsData errData;
@@ -266,9 +271,12 @@ void RetroAchievementsClient::startLegacyPatchFallback(const QString& username,
     form.addQueryItem(QStringLiteral("t"), token.trimmed());
     form.addQueryItem(QStringLiteral("g"), QString::number(gameId));
 
-    QNetworkReply* reply = m_nam.post(makeConnectRequest(), form.toString(QUrl::FullyEncoded).toUtf8());
-    connect(reply, &QNetworkReply::finished, this, [this, reply, username, token]() {
+    QNetworkReply* reply = m_nam->post(makeConnectRequest(), form.toString(QUrl::FullyEncoded).toUtf8());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, username, token, generation = m_generation]() {
         reply->deleteLater();
+        if (generation != m_generation) {
+            return;
+        }
         const QByteArray body = reply->readAll();
         if (reply->error() != QNetworkReply::NoError && body.isEmpty()) {
             GameAchievementsData errData;
@@ -316,10 +324,13 @@ void RetroAchievementsClient::fetchUnlocksForLoadedSets(const QString& username,
             form.addQueryItem(QStringLiteral("g"), QString::number(gid));
             form.addQueryItem(QStringLiteral("h"), QString::number(hardcoreFlag));
 
-            QNetworkReply* reply = m_nam.post(
+            QNetworkReply* reply = m_nam->post(
                 makeConnectRequest(), form.toString(QUrl::FullyEncoded).toUtf8());
-            connect(reply, &QNetworkReply::finished, this, [this, reply, hardcoreFlag]() {
+            connect(reply, &QNetworkReply::finished, this, [this, reply, hardcoreFlag, generation = m_generation]() {
                 reply->deleteLater();
+                if (generation != m_generation) {
+                    return;
+                }
                 bool ok = false;
                 const QSet<int> unlocked = parseUnlocksResponse(reply->readAll(), &ok);
                 if (ok) {
@@ -329,6 +340,9 @@ void RetroAchievementsClient::fetchUnlocksForLoadedSets(const QString& username,
                         m_softcoreUnlocks.unite(unlocked);
                     }
                 }
+                if (!ok || reply->error() != QNetworkReply::NoError) {
+                    m_unlockError = true;
+                }
                 --m_pendingUnlockRequests;
                 finalizeIfUnlocksDone();
             });
@@ -337,7 +351,14 @@ void RetroAchievementsClient::fetchUnlocksForLoadedSets(const QString& username,
 }
 
 void RetroAchievementsClient::finalizeIfUnlocksDone() {
-    if (m_pendingUnlockRequests > 0) {
+    if (m_pendingUnlockRequests != 0) {
+        return;
+    }
+
+    if (m_unlockError) {
+        GameAchievementsData error;
+        error.errorMessage = tr("Could not load unlocks. Try refreshing.");
+        emit gameAchievementsLoaded(error);
         return;
     }
 
@@ -461,16 +482,19 @@ QSet<int> RetroAchievementsClient::parseUnlocksResponse(const QByteArray& body, 
         return ids;
     }
 
+    const auto unlocks = root.value(QStringLiteral("UserUnlocks"));
+    if (!unlocks.isArray()) {
+        return {};
+    }
+    for (const auto& val : unlocks.toArray()) {
+        const int id = val.toInt(0);
+        if (id <= 0) {
+            return {};
+        }
+        ids.insert(id);
+    }
     if (ok != nullptr) {
         *ok = true;
-    }
-
-    const QJsonArray arr = root.value(QStringLiteral("UserUnlocks")).toArray();
-    for (const QJsonValue& val : arr) {
-        const int id = val.toInt(0);
-        if (id > 0) {
-            ids.insert(id);
-        }
     }
     return ids;
 }
@@ -509,10 +533,10 @@ void RetroAchievementsClient::requestBadge(const QString& url) {
 
     m_badgesInFlight.insert(url);
     QNetworkRequest req{QUrl(url)};
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/0.1.0"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/" RGBA_VERSION));
     req.setTransferTimeout(10000);
 
-    QNetworkReply* reply = m_nam.get(req);
+    QNetworkReply* reply = m_nam->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url, diskPath]() {
         reply->deleteLater();
         m_badgesInFlight.remove(url);

@@ -24,7 +24,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("rGBA"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationVersion(QStringLiteral(RGBA_VERSION));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/rgba.png")));
 #if defined(Q_OS_LINUX)
     app.setDesktopFileName(QStringLiteral("rgba"));

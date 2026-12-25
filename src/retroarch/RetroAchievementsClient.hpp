@@ -66,7 +66,7 @@ class RetroAchievementsClient final : public QObject {
     Q_OBJECT
 
 public:
-    explicit RetroAchievementsClient(QObject* parent = nullptr);
+    explicit RetroAchievementsClient(QObject* parent = nullptr, QNetworkAccessManager* network = nullptr);
 
     void fetchGameAchievements(const QString& username,
                                const QString& token,
@@ -89,7 +89,9 @@ private:
     void finalizeIfUnlocksDone();
     QString badgeCacheFilePath(const QString& url) const;
 
-    QNetworkAccessManager m_nam;
+    QNetworkAccessManager* m_nam;
+    quint64 m_generation = 0;
+    bool m_unlockError = false;
     GameAchievementsData m_pendingData;
     int m_pendingUnlockRequests = 0;
     QSet<int> m_hardcoreUnlocks;

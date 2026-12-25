@@ -156,15 +156,16 @@ QString AppPaths::appConfigDir() {
     return base;
 }
 
-QString AppPaths::defaultUserSavesDir() {
+QString AppPaths::legacyDefaultSavesDir() {
     const QString home = QDir::homePath();
     const QString existing = firstExistingDir({
         home + QStringLiteral("/Jogos/Saves/GBA"),
         home + QStringLiteral("/Games/Saves/GBA"),
     });
-    if (!existing.isEmpty()) {
-        return existing;
-    }
+    return existing.isEmpty() ? internalSavesDir() : existing;
+}
+
+QString AppPaths::internalSavesDir() {
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (!dataDir.isEmpty()) {
         return QDir(dataDir).filePath(QStringLiteral("saves"));
@@ -174,10 +175,6 @@ QString AppPaths::defaultUserSavesDir() {
 
 QString AppPaths::isolatedRetroArchDir() {
     return QDir(appConfigDir()).filePath(QStringLiteral("retroarch"));
-}
-
-QString AppPaths::isolatedPocSavesDir() {
-    return QDir(isolatedRetroArchDir()).filePath(QStringLiteral("poc_saves"));
 }
 
 DetectedPaths AppPaths::detect() {
@@ -194,7 +191,6 @@ DetectedPaths AppPaths::detect() {
         home,
     });
     paths.defaultBiosFile = findDefaultBiosFile();
-    paths.defaultSavesDir = defaultUserSavesDir();
 
     return paths;
 }

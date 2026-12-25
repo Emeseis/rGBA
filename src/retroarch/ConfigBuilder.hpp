@@ -1,6 +1,7 @@
 #pragma once
 
 #include "input/InputConfig.hpp"
+#include "retroarch/VideoDrivers.hpp"
 
 #include <QString>
 #include <QStringList>
@@ -13,10 +14,11 @@ struct RetroArchSessionConfig {
     QString corePath;
     QString romPath;
     QString sessionDir;
+    QString statesDir;
     QString biosFile;
     QString savesDir;
     QString joypadAutoconfigDir;
-    QString videoDriver = QStringLiteral("glcore");
+    QString videoDriver = QStringLiteral("auto");
     quint16 udpPort = 55355;
     int retroArchLanguage = 0; // 0 = English, 7 = Portuguese (Brazil)
     bool muteAudio = false;
@@ -40,6 +42,8 @@ struct RetroArchSessionConfig {
     // Controls
     InputConfig input = InputConfig::defaults();
 
+    QString effectiveStatesDir() const;
+
     bool shouldUseExternalFpsLimiter() const {
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
         return useCustomBaseFps && targetBaseFps > 60;
@@ -49,19 +53,7 @@ struct RetroArchSessionConfig {
     }
 
     QString effectiveVideoDriver() const {
-        const QString drv = videoDriver.isEmpty() ? QStringLiteral("glcore") : videoDriver;
-#if defined(Q_OS_LINUX)
-        // The Linux GLX/EGL frame limiter targets gl/glcore; avoid silent mismatch when vulkan is selected
-        if (shouldUseExternalFpsLimiter() && drv == QStringLiteral("vulkan")) {
-            return QStringLiteral("glcore");
-        }
-#elif defined(Q_OS_WIN)
-        // The Windows built-in Vulkan layer frame limiter targets vulkan
-        if (shouldUseExternalFpsLimiter() && drv != QStringLiteral("vulkan")) {
-            return QStringLiteral("vulkan");
-        }
-#endif
-        return drv;
+        return VideoDrivers::attempts(videoDriver, shouldUseExternalFpsLimiter()).first();
     }
 };
 

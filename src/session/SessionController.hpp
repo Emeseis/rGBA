@@ -13,6 +13,7 @@
 #include <QProcessEnvironment>
 #include <QString>
 #include <QTimer>
+#include <QTemporaryDir>
 #include <memory>
 #include <optional>
 
@@ -85,6 +86,7 @@ signals:
     void achievementSummaryDetected(const QString& summary);
     void gameWidgetReady(QWidget* widget);
     void gameWidgetCleared();
+    void sessionWarning(const QString& message);
     void sessionError(const QString& message);
 
 private slots:
@@ -96,11 +98,12 @@ private slots:
     void onStopTimeout();
 
 private:
+    bool launchNextDriver();
     void setState(SessionState next);
     void failSession(const QString& message);
     bool writeLiveTargetFpsFile(int fps);
     bool acquireSaveLock(const RetroArchSessionConfig& config, QString* errorReason);
-    void releaseSaveLock();
+    void releaseSessionResources();
     void createSaveBackupIfNeeded(const RetroArchSessionConfig& config);
 
     WindowHost* m_windowHost = nullptr;
@@ -108,12 +111,19 @@ private:
     UdpCommandClient m_udpClient;
     LogParser m_logParser;
     RetroArchSessionConfig m_activeConfig;
+    QPointer<QWidget> m_hostParent;
+    QStringList m_remainingDrivers;
+    QStringList m_triedDrivers;
+    QString m_limiterPath;
+    bool m_videoInitFailed = false;
     SessionState m_state = SessionState::Idle;
     QString m_lastError;
     QString m_lastBackupPath;
     QString m_liveTargetFpsPath;
     std::unique_ptr<QLockFile> m_saveLock;
+    std::unique_ptr<QTemporaryDir> m_sessionDir;
     QTimer m_stopTimer;
+    QTimer m_killTimer;
     bool m_stopRequested = false;
     std::optional<RetroArchSessionConfig> m_pendingRestartConfig;
     QPointer<QWidget> m_pendingRestartParent;

@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QWidget>
+#include <QRegularExpression>
+#include <QSaveFile>
 
 namespace rgba {
 
@@ -172,6 +174,13 @@ SessionController::SessionController(WindowHost* windowHost,
       m_stopTimer(this) {
     m_stopTimer.setSingleShot(true);
     m_stopTimer.setInterval(4000);
+    m_killTimer.setSingleShot(true);
+    m_killTimer.setInterval(1500);
+    connect(&m_killTimer, &QTimer::timeout, this, [this]() {
+        if (m_process->isRunning()) {
+            m_process->killProcess();
+        }
+    });
 
     connect(&m_stopTimer, &QTimer::timeout, this, &SessionController::onStopTimeout);
 
@@ -190,6 +199,7 @@ SessionController::SessionController(WindowHost* windowHost,
 
 SessionController::~SessionController() {
     m_stopTimer.stop();
+    m_killTimer.stop();
     if (m_windowHost != nullptr) {
         m_windowHost->disconnect(this);
         m_windowHost->detach();
@@ -207,12 +217,16 @@ SessionController::~SessionController() {
             }
         }
     }
-    releaseSaveLock();
+    releaseSessionResources();
 }
 
 bool SessionController::startSession(const RetroArchSessionConfig& config, QWidget* hostParent) {
-    if (m_state != SessionState::Idle && m_state != SessionState::Error) {
-        failSession(tr("Close the current session before opening another ROM."));
+    if (m_state == SessionState::Error && m_sessionDir) {
+        restartSession(config, hostParent);
+        return true;
+    }
+    if (m_process->isRunning() || (m_state != SessionState::Idle && m_state != SessionState::Error)) {
+        emit sessionError(tr("Close the current session before opening another ROM."));
         return false;
     }
 
@@ -238,19 +252,68 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     }
     m_udpClient.setPort(m_activeConfig.udpPort);
 
+    if (!acquireSaveLock(m_activeConfig, &errorReason)) {
+        m_activeConfig.cheevosToken.clear();
+        failSession(errorReason);
+        return false;
+    }
+
+    const QDir root(config.sessionDir);
+    if (config.sessionDir.isEmpty() || !root.mkpath(QStringLiteral("."))) {
+        releaseSessionResources();
+        failSession(tr("Could not create session directory: %1").arg(config.sessionDir));
+        return false;
+    }
+    auto runtime = std::make_unique<QTemporaryDir>(root.absoluteFilePath(QStringLiteral("run-XXXXXX")));
+    if (!runtime->isValid()) {
+        releaseSessionResources();
+        failSession(tr("Could not create session directory: %1").arg(runtime->errorString()));
+        return false;
+    }
+    m_activeConfig.sessionDir = runtime->path();
+    m_activeConfig.statesDir = QFileInfo(config.effectiveStatesDir()).absoluteFilePath();
+
+    m_limiterPath = m_activeConfig.shouldUseExternalFpsLimiter() ? AppPaths::findFpsLimiterLibrary() : QString();
+    if (m_activeConfig.shouldUseExternalFpsLimiter() && m_limiterPath.isEmpty()) {
+        m_activeConfig.useCustomBaseFps = false;
+        emit sessionWarning(tr("FPS limiter not found. Using native speed."));
+    }
+
+    m_sessionDir = std::move(runtime);
+    m_hostParent = hostParent;
+    m_triedDrivers.clear();
+    m_remainingDrivers = VideoDrivers::attempts(config.videoDriver, m_activeConfig.shouldUseExternalFpsLimiter());
+    return launchNextDriver();
+}
+
+bool SessionController::launchNextDriver() {
+    const QString driver = m_remainingDrivers.takeFirst();
+    const bool dropLimiter = m_activeConfig.shouldUseExternalFpsLimiter() && !VideoDrivers::supportsLimiter(driver);
+    if (dropLimiter) {
+        m_activeConfig.useCustomBaseFps = false;
+        m_limiterPath.clear();
+    }
+    if (!m_triedDrivers.isEmpty()) {
+        const QString message = dropLimiter
+            ? tr("%1 failed. Trying %2 at native speed without custom FPS.")
+            : tr("%1 failed. Trying %2.");
+        emit sessionWarning(message.arg(VideoDrivers::label(m_triedDrivers.last()), VideoDrivers::label(driver)));
+    }
+    m_activeConfig.videoDriver = driver;
+    m_videoInitFailed = false;
+    QString errorReason;
     QString generatedConfigPath;
     if (!ConfigBuilder::writeSessionConfigFile(m_activeConfig, &generatedConfigPath, &errorReason)) {
+        releaseSessionResources();
         failSession(errorReason);
         return false;
     }
-
-    if (!acquireSaveLock(m_activeConfig, &errorReason)) {
-        failSession(errorReason);
-        return false;
+    // Keep one lock, one backup and one runtime directory across attempts.
+    if (m_triedDrivers.isEmpty()) {
+        m_lastBackupPath.clear();
+        createSaveBackupIfNeeded(m_activeConfig);
     }
-
-    m_lastBackupPath.clear();
-    createSaveBackupIfNeeded(m_activeConfig);
+    m_triedDrivers.append(driver);
 
     m_logParser.reset();
     m_lastError.clear();
@@ -264,6 +327,7 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
                                ? m_activeConfig.targetBaseFps
                                : 0);
 
+    const QString& limiter = m_limiterPath;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 #if defined(Q_OS_LINUX)
     // Unset WAYLAND_DISPLAY to force RetroArch (OpenGL/Vulkan/SDL2) onto X11/XWayland for embedding.
@@ -274,42 +338,40 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
 
     // Load the GLX/EGL frame limiter only when custom base target FPS (>60) is enabled.
-    if (m_activeConfig.shouldUseExternalFpsLimiter()) {
-        const QString limiterLib = AppPaths::findFpsLimiterLibrary();
-        if (!limiterLib.isEmpty()) {
-            const QString existingPreload = env.value(QStringLiteral("LD_PRELOAD"));
-            env.insert(QStringLiteral("LD_PRELOAD"),
-                       existingPreload.isEmpty() ? limiterLib
-                                                 : (limiterLib + QLatin1Char(':') + existingPreload));
-            env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"), m_liveTargetFpsPath);
-            env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
-        }
+    if (!limiter.isEmpty()) {
+        const QString existingPreload = env.value(QStringLiteral("LD_PRELOAD"));
+        env.insert(QStringLiteral("LD_PRELOAD"),
+                   existingPreload.isEmpty() ? limiter
+                                             : (limiter + QLatin1Char(':') + existingPreload));
+        env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"), m_liveTargetFpsPath);
+        env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
     }
 #elif defined(Q_OS_WIN)
     // Load the official Vulkan explicit layer (zero DLL injection) when custom base target FPS (>60) is enabled.
-    if (m_activeConfig.shouldUseExternalFpsLimiter()) {
-        const QString limiterDll = AppPaths::findFpsLimiterLibrary();
-        if (!limiterDll.isEmpty()) {
-            const QString layerDir = QDir::toNativeSeparators(QFileInfo(limiterDll).absolutePath());
-            const QString existingLayerPath = env.value(QStringLiteral("VK_LAYER_PATH"));
-            env.insert(QStringLiteral("VK_LAYER_PATH"),
-                       existingLayerPath.isEmpty() ? layerDir
-                                                   : (layerDir + QLatin1Char(';') + existingLayerPath));
-            const QString existingLayers = env.value(QStringLiteral("VK_INSTANCE_LAYERS"));
-            const QString ourLayer = QStringLiteral("VK_LAYER_RGBA_fps_limiter");
-            env.insert(QStringLiteral("VK_INSTANCE_LAYERS"),
-                       existingLayers.isEmpty() ? ourLayer
-                                                : (ourLayer + QLatin1Char(';') + existingLayers));
-            env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"),
-                       QDir::toNativeSeparators(m_liveTargetFpsPath));
-            env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
-        }
+    if (!limiter.isEmpty()) {
+        const QString layerDir = QDir::toNativeSeparators(QFileInfo(limiter).absolutePath());
+        const QString existingLayerPath = env.value(QStringLiteral("VK_LAYER_PATH"));
+        env.insert(QStringLiteral("VK_LAYER_PATH"),
+                   existingLayerPath.isEmpty() ? layerDir
+                                               : (layerDir + QLatin1Char(';') + existingLayerPath));
+        const QString existingLayers = env.value(QStringLiteral("VK_INSTANCE_LAYERS"));
+        const QString ourLayer = QStringLiteral("VK_LAYER_RGBA_fps_limiter");
+        env.insert(QStringLiteral("VK_INSTANCE_LAYERS"),
+                   existingLayers.isEmpty() ? ourLayer
+                                            : (ourLayer + QLatin1Char(';') + existingLayers));
+        env.insert(QStringLiteral("RGBA_TARGET_FPS_FILE"),
+                   QDir::toNativeSeparators(m_liveTargetFpsPath));
+        env.insert(QStringLiteral("RGBA_TARGET_FPS"), QString::number(m_activeConfig.targetBaseFps));
     }
 #endif
 
     const QStringList args = ConfigBuilder::buildLaunchArguments(m_activeConfig, generatedConfigPath);
     if (!m_process->start(m_activeConfig.retroArchBinary, args, env)) {
-        releaseSaveLock();
+        if (m_process->isRunning()) {
+            m_process->killProcess();
+        } else {
+            releaseSessionResources();
+        }
         failSession(tr("Failed to start RetroArch: %1").arg(m_process->errorString()));
         return false;
     }
@@ -317,17 +379,16 @@ bool SessionController::startSession(const RetroArchSessionConfig& config, QWidg
     const qint64 pid = m_process->processId();
     if (pid <= 0) {
         m_process->killProcess();
-        releaseSaveLock();
         failSession(tr("RetroArch started without a valid process ID."));
         return false;
     }
 
-    m_windowHost->attachToProcess(pid, hostParent);
+    m_windowHost->attachToProcess(pid, m_hostParent);
     return true;
 }
 
 void SessionController::restartSession(const RetroArchSessionConfig& config, QWidget* hostParent) {
-    if (m_state == SessionState::Idle || m_state == SessionState::Error) {
+    if (!m_sessionDir && (m_state == SessionState::Idle || m_state == SessionState::Error)) {
         startSession(config, hostParent);
         return;
     }
@@ -353,7 +414,7 @@ void SessionController::stopSession() {
         // Request a clean shutdown via local UDP so RetroArch flushes .srm saves before exiting.
         m_udpClient.quitRetroArch();
         m_stopTimer.start();
-    } else {
+    } else if (!m_sessionDir) {
         setState(SessionState::Idle);
     }
 }
@@ -408,22 +469,24 @@ bool SessionController::updateLiveTargetFps(int fps) {
     if (!m_activeConfig.shouldUseExternalFpsLimiter()) {
         return false;
     }
+    if (!writeLiveTargetFpsFile(fps)) {
+        return false;
+    }
     m_activeConfig.targetBaseFps = fps;
-    return writeLiveTargetFpsFile(fps);
+    return true;
 }
 
 bool SessionController::writeLiveTargetFpsFile(int fps) {
     if (m_liveTargetFpsPath.isEmpty()) {
         return false;
     }
-    QFile file(m_liveTargetFpsPath);
+    QSaveFile file(m_liveTargetFpsPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
         return false;
     }
     const QByteArray payload = QByteArray::number(fps) + '\n';
     const bool ok = (file.write(payload) == payload.size());
-    file.close();
-    return ok;
+    return ok && file.commit();
 }
 
 bool SessionController::toggleRetroArchMenu() {
@@ -471,11 +534,18 @@ void SessionController::onAttachFailed(const QString& reason) {
     if (m_process && m_process->isRunning()) {
         m_udpClient.quitRetroArch();
         m_stopTimer.start();
+        // If initialization failed and the process hung, wait for finished before retrying.
+        if (m_state == SessionState::Starting && m_videoInitFailed) {
+            return;
+        }
     }
     failSession(tr("Could not embed RetroArch window: %1").arg(reason));
 }
 
 void SessionController::onProcessOutput(const QString& line) {
+    if (m_state == SessionState::Starting && LogParser::isVideoInitFailure(line)) {
+        m_videoInitFailed = true;
+    }
     const int prevGameId = m_logParser.detectedGameId();
     const QString prevHash = m_logParser.detectedRomHash();
 
@@ -500,10 +570,25 @@ void SessionController::onProcessOutput(const QString& line) {
 
 void SessionController::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus) {
     m_stopTimer.stop();
-    releaseSaveLock();
+    m_killTimer.stop();
     if (m_windowHost) {
         m_windowHost->detach();
     }
+    if (!m_stopRequested && m_state == SessionState::Starting && m_videoInitFailed) {
+        if (!m_remainingDrivers.isEmpty() && m_hostParent) {
+            launchNextDriver();
+            return;
+        }
+        releaseSessionResources();
+        emit gameWidgetCleared();
+        QStringList names;
+        for (const auto& driver : std::as_const(m_triedDrivers)) {
+            names.append(VideoDrivers::label(driver));
+        }
+        failSession(tr("Video initialization failed. Drivers tried: %1.").arg(names.join(", ")));
+        return;
+    }
+    releaseSessionResources();
     emit gameWidgetCleared();
 
     if (m_stopRequested) {
@@ -530,12 +615,9 @@ void SessionController::onProcessFinished(int exitCode, QProcess::ExitStatus exi
 
 void SessionController::onStopTimeout() {
     if (m_process && m_process->isRunning()) {
+        // Arm before terminate, which can deliver finished synchronously.
+        m_killTimer.start();
         m_process->terminateProcess();
-        QTimer::singleShot(1500, this, [this]() {
-            if (m_process && m_process->isRunning()) {
-                m_process->killProcess();
-            }
-        });
     }
 }
 
@@ -554,7 +636,6 @@ void SessionController::failSession(const QString& message) {
 }
 
 bool SessionController::acquireSaveLock(const RetroArchSessionConfig& config, QString* errorReason) {
-    releaseSaveLock();
     if (config.savesDir.trimmed().isEmpty()) {
         return true;
     }
@@ -585,7 +666,9 @@ bool SessionController::acquireSaveLock(const RetroArchSessionConfig& config, QS
     return true;
 }
 
-void SessionController::releaseSaveLock() {
+void SessionController::releaseSessionResources() {
+    m_sessionDir.reset();
+    m_activeConfig.cheevosToken.clear();
     if (m_saveLock != nullptr) {
         m_saveLock->unlock();
         m_saveLock.reset();
@@ -609,23 +692,38 @@ void SessionController::createSaveBackupIfNeeded(const RetroArchSessionConfig& c
         return;
     }
 
-    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    const QString backupName = QStringLiteral("%1.%2.srm.bak").arg(romBase, stamp);
-    const QString backupPath = backupDir.filePath(backupName);
-    if (QFile::exists(backupPath)) {
-        QFile::remove(backupPath);
-    }
-    if (QFile::copy(srmPath, backupPath)) {
-        m_lastBackupPath = backupPath;
+    // Use a literal prefix and a complete timestamp suffix, including legacy backups.
+    static const QRegularExpression stampPattern(
+        QStringLiteral("^[0-9]{8}-[0-9]{6}(?:-[0-9]{3})?$"));
+    const QString prefix = romBase + QLatin1Char('.');
+    const QString suffix = QStringLiteral(".srm.bak");
+    QStringList existing;
+    for (const QString& name : backupDir.entryList(QDir::Files | QDir::Hidden)) {
+        if (!name.startsWith(prefix) || !name.endsWith(suffix)) {
+            continue;
+        }
+        const QString stamp = name.mid(prefix.size(), name.size() - prefix.size() - suffix.size());
+        if (stampPattern.match(stamp).hasMatch()) {
+            existing.append(stamp);
+        }
     }
 
-    // Keep only the 3 most recent backups per game
-    const QStringList existing = backupDir.entryList(
-        {QStringLiteral("%1.*.srm.bak").arg(romBase)},
-        QDir::Files,
-        QDir::Name | QDir::Reversed);
-    for (int i = 3; i < existing.size(); ++i) {
-        QFile::remove(backupDir.filePath(existing[i]));
+    QDateTime now = QDateTime::currentDateTime();
+    QString backupPath;
+    do {
+        const QString stamp = now.toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+        backupPath = backupDir.filePath(prefix + stamp + suffix);
+        now = now.addMSecs(1);
+    } while (QFile::exists(backupPath));
+
+    if (!QFile::copy(srmPath, backupPath)) {
+        return;
+    }
+    m_lastBackupPath = backupPath;
+    // Keep this copy and the two newest previous copies, even if the clock moved back.
+    existing.sort();
+    for (qsizetype i = 0; i + 2 < existing.size(); ++i) {
+        QFile::remove(backupDir.filePath(prefix + existing[i] + suffix));
     }
 }
 

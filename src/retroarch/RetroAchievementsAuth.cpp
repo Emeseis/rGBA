@@ -38,7 +38,7 @@ void RetroAchievementsAuth::sendLoginRequest(const QString& username,
     QNetworkRequest req(QUrl(QStringLiteral("https://retroachievements.org/dorequest.php")));
     req.setHeader(QNetworkRequest::ContentTypeHeader,
                   QStringLiteral("application/x-www-form-urlencoded"));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/0.1.0"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("rGBA/" RGBA_VERSION));
     req.setTransferTimeout(12000);
 
     QUrlQuery form;

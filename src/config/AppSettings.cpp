@@ -1,6 +1,7 @@
 #include "config/AppSettings.hpp"
 
 #include "config/AppPaths.hpp"
+#include "retroarch/VideoDrivers.hpp"
 #include "i18n/JsonTranslator.hpp"
 
 #include <QCoreApplication>
@@ -24,14 +25,6 @@ QString trText(const char* text) {
     return QCoreApplication::translate("rGBA", text);
 }
 
-QString defaultVideoDriverForPlatform() {
-#ifdef Q_OS_WIN
-    return QStringLiteral("d3d11");
-#else
-    return QStringLiteral("glcore");
-#endif
-}
-
 QString resolveConfigDir(const QString& overrideDir) {
     return overrideDir.isEmpty() ? AppPaths::appConfigDir() : overrideDir;
 }
@@ -48,6 +41,12 @@ bool writeJsonFile(const QString& path,
         return false;
     }
 
+    if (ownerOnlyPermissions && !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        if (errorReason) {
+            *errorReason = trText("Could not write '%1': %2").arg(path, file.errorString());
+        }
+        return false;
+    }
     const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     if (file.write(payload) != payload.size()) {
         if (errorReason) {
@@ -63,8 +62,21 @@ bool writeJsonFile(const QString& path,
         return false;
     }
 
-    if (ownerOnlyPermissions) {
-        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return true;
+}
+
+bool removeCredentials(const QDir& dir, QString* errorReason) {
+    // Remove the migration source first so a later load cannot restore a logged-out account.
+    for (const auto& name : {QStringLiteral("rGBA/credentials.json"),
+                             QStringLiteral("retroarch/session_retroarch.cfg"),
+                             QStringLiteral("credentials.json")}) {
+        const QString path = dir.filePath(name);
+        if (QFile::exists(path) && !QFile::remove(path)) {
+            if (errorReason) {
+                *errorReason = trText("Could not remove credentials file: %1").arg(path);
+            }
+            return false;
+        }
     }
     return true;
 }
@@ -85,14 +97,12 @@ bool readJsonFile(const QString& path, QJsonObject* outObj) {
 
 } // namespace
 
+QString AppSettings::internalSavesDir() const {
+    return internalSavesOverride.isEmpty() ? AppPaths::internalSavesDir() : internalSavesOverride;
+}
+
 QString AppSettings::effectiveSavesDir() const {
-    if (useIsolatedPocSaves) {
-        return AppPaths::isolatedPocSavesDir();
-    }
-    if (savesDir.trimmed().isEmpty()) {
-        return AppPaths::defaultUserSavesDir();
-    }
-    return savesDir;
+    return useInternalSaves || savesDir.trimmed().isEmpty() ? internalSavesDir() : savesDir;
 }
 
 QString AppSettings::effectiveLanguage(const QString& systemLocaleName) const {
@@ -135,42 +145,38 @@ void AppSettings::clearRecentRoms() {
 AppSettings AppSettings::load(const QString& configDir) {
     const DetectedPaths detected = AppPaths::detect();
     AppSettings settings;
-    settings.videoDriver = defaultVideoDriverForPlatform();
     settings.retroArchBinary = detected.retroArchBinary;
     settings.mgbaCorePath = detected.mgbaCorePath;
     settings.romDir = detected.defaultRomDir;
     settings.biosFile = detected.defaultBiosFile;
-    settings.savesDir = detected.defaultSavesDir;
 
     const QDir dir(resolveConfigDir(configDir));
 
-    // One-time migration if an early build wrote config under ~/.config/rGBA/rGBA/
-    if (configDir.isEmpty()) {
-        const QDir legacyDir(dir.filePath(QStringLiteral("rGBA")));
-        const QStringList migrateFiles = {QStringLiteral("settings.json"), QStringLiteral("credentials.json")};
-        for (const QString& fname : migrateFiles) {
-            const QString dst = dir.filePath(fname);
-            const QString src = legacyDir.filePath(fname);
-            if (!QFile::exists(dst) && QFile::exists(src)) {
-                dir.mkpath(QStringLiteral("."));
-                QFile::copy(src, dst);
-                if (fname == QStringLiteral("credentials.json")) {
-                    QFile::setPermissions(dst, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-                }
-            }
+    // Current settings with no credentials can mean an intentional logout.
+    if (configDir.isEmpty() && !dir.exists(QStringLiteral("settings.json"))) {
+        const QDir legacy(dir.filePath(QStringLiteral("rGBA")));
+        dir.mkpath(QStringLiteral("."));
+        const QString credentials = QStringLiteral("credentials.json");
+        QJsonObject oldAccount;
+        if (!dir.exists(credentials) && readJsonFile(legacy.filePath(credentials), &oldAccount)) {
+            writeJsonFile(dir.filePath(credentials), oldAccount, true, nullptr);
+        }
+        const QString settingsFile = QStringLiteral("settings.json");
+        if (legacy.exists(settingsFile)) {
+            QFile::copy(legacy.filePath(settingsFile), dir.filePath(settingsFile));
         }
     }
 
     QJsonObject obj;
     if (readJsonFile(dir.filePath(QStringLiteral("settings.json")), &obj)) {
-        settings.schemaVersion = obj.value(QStringLiteral("version")).toInt(1);
+        settings.schemaVersion = qMax(settings.schemaVersion, obj.value(QStringLiteral("version")).toInt());
 
         const QString lang = obj.value(QStringLiteral("language")).toString();
         if (!lang.isEmpty()) {
             settings.language = lang;
         }
         const QString drv = obj.value(QStringLiteral("videoDriver")).toString();
-        if (!drv.isEmpty()) {
+        if (VideoDrivers::available().contains(drv)) {
             settings.videoDriver = drv;
         }
         settings.defaultScale = qBound(0, obj.value(QStringLiteral("defaultScale")).toInt(0), 8);
@@ -232,7 +238,20 @@ AppSettings AppSettings::load(const QString& configDir) {
             }
         }
         loadIfValidOrKeep(pathsObj, QStringLiteral("savesDir"), settings.savesDir);
-        settings.useIsolatedPocSaves = pathsObj.value(QStringLiteral("useIsolatedPocSaves")).toBool(false);
+        if (pathsObj.contains(QStringLiteral("useInternalSaves"))) {
+            settings.useInternalSaves = pathsObj.value(QStringLiteral("useInternalSaves")).toBool(true);
+            settings.internalSavesOverride = pathsObj.value(QStringLiteral("internalSavesOverride")).toString();
+        } else {
+            // Preserve the effective folder and the inactive custom path without moving any saves.
+            if (settings.savesDir.trimmed().isEmpty()) {
+                settings.savesDir = AppPaths::legacyDefaultSavesDir();
+            }
+            if (pathsObj.value(QStringLiteral("useIsolatedPocSaves")).toBool()) {
+                settings.internalSavesOverride = dir.filePath(QStringLiteral("retroarch/poc_saves"));
+            }
+            settings.useInternalSaves = !settings.internalSavesOverride.isEmpty()
+                                        || settings.savesDir == AppPaths::internalSavesDir();
+        }
         settings.autoBackupSaves = pathsObj.value(QStringLiteral("autoBackupSaves")).toBool(true);
 
         settings.recentRoms.clear();
@@ -274,7 +293,10 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
     pathsObj.insert(QStringLiteral("romDir"), romDir);
     pathsObj.insert(QStringLiteral("biosFile"), biosFile);
     pathsObj.insert(QStringLiteral("savesDir"), savesDir);
-    pathsObj.insert(QStringLiteral("useIsolatedPocSaves"), useIsolatedPocSaves);
+    pathsObj.insert(QStringLiteral("useInternalSaves"), useInternalSaves);
+    if (!internalSavesOverride.isEmpty()) {
+        pathsObj.insert(QStringLiteral("internalSavesOverride"), internalSavesOverride);
+    }
     pathsObj.insert(QStringLiteral("autoBackupSaves"), autoBackupSaves);
     pathsObj.insert(QStringLiteral("recentRoms"), recentArr);
 
@@ -320,24 +342,16 @@ bool AppSettings::save(const QString& configDir, QString* errorReason) const {
         if (!writeJsonFile(credPath, credObj, true, errorReason)) {
             return false;
         }
-    } else if (QFile::exists(credPath)) {
-        QFile::remove(credPath);
+    } else {
+        return removeCredentials(dir, errorReason);
     }
-
     return true;
 }
 
 bool AppSettings::clearCredentials(const QString& configDir, QString* errorReason) {
     cheevosUsername.clear();
     cheevosToken.clear();
-    const QString credPath = QDir(resolveConfigDir(configDir)).filePath(QStringLiteral("credentials.json"));
-    if (QFile::exists(credPath) && !QFile::remove(credPath)) {
-        if (errorReason) {
-            *errorReason = trText("Could not remove credentials file: %1").arg(credPath);
-        }
-        return false;
-    }
-    return true;
+    return removeCredentials(QDir(resolveConfigDir(configDir)), errorReason);
 }
 
 AppSettings::BiosStatus AppSettings::inspectGbaBiosFile(const QString& biosFilePath,

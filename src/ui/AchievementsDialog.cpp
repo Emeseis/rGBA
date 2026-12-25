@@ -68,8 +68,8 @@ QString typeTagStyle(const QString& type) {
 
 } // namespace
 
-AchievementsDialog::AchievementsDialog(QWidget* parent)
-    : QDialog(parent), m_client(new RetroAchievementsClient(this)) {
+AchievementsDialog::AchievementsDialog(QWidget* parent, QNetworkAccessManager* network)
+    : QDialog(parent), m_client(new RetroAchievementsClient(this, network)) {
     setWindowTitle(tr("Achievements — rGBA"));
     resize(780, 620);
 
@@ -86,6 +86,7 @@ AchievementsDialog::AchievementsDialog(QWidget* parent)
     headerRow->setSpacing(12);
 
     m_gameIconLabel = new QLabel(this);
+    m_gameIconLabel->setObjectName(QStringLiteral("gameIcon"));
     m_gameIconLabel->setFixedSize(56, 56);
     m_gameIconLabel->setAlignment(Qt::AlignCenter);
     m_gameIconLabel->setStyleSheet(
@@ -206,6 +207,7 @@ void AchievementsDialog::setSessionContext(const QString& username,
                                            int gameId,
                                            const QString& fallbackTitle,
                                            CheevosState cheevosState) {
+    const bool sameAccount = username == m_username && token == m_token;
     const bool sameGame = (!romHash.isEmpty() && romHash == m_romHash && m_data.success)
                           || (romHash.isEmpty() && gameId > 0 && gameId == m_gameId && m_data.success);
 
@@ -216,8 +218,18 @@ void AchievementsDialog::setSessionContext(const QString& username,
     m_fallbackTitle = fallbackTitle;
     setCheevosState(cheevosState);
 
-    if (!sameGame) {
+    if (!sameAccount || !sameGame) {
         m_data = GameAchievementsData{};
+        m_gameIconLabel->clear();
+        m_subsetsBtn->setEnabled(m_gameId > 0);
+        m_listWidget->clear();
+        m_badgeTargets.clear();
+        m_setCombo->clear();
+        m_progressBar->setFormat(QStringLiteral("%p%"));
+        m_progressBar->setValue(0);
+        updateToggleLabels();
+        m_summaryLabel->clear();
+        setWindowTitle(tr("Achievements — rGBA"));
         m_gameTitleLabel->setText(fallbackTitle.isEmpty() ? tr("Game Achievements") : fallbackTitle);
         refresh();
     }
@@ -242,11 +254,17 @@ void AchievementsDialog::markAchievementUnlocked(int achievementId) {
         return;
     }
 
+    const bool hardcore = m_cheevosState == CheevosState::HardcoreConfirmed;
+    if (!hardcore && m_cheevosState != CheevosState::NonHardcore) {
+        refresh();
+        return;
+    }
     bool changed = false;
     for (auto& set : m_data.sets) {
         for (auto& item : set.achievements) {
-            if (item.id == achievementId && !item.unlockedHardcore) {
-                item.unlockedHardcore = true;
+            if (item.id == achievementId && !item.unlockedHardcore
+                && (hardcore || !item.unlockedSoftcore)) {
+                item.unlockedHardcore = hardcore;
                 item.unlockedSoftcore = true;
                 changed = true;
             }
@@ -272,20 +290,21 @@ void AchievementsDialog::refresh() {
 
 void AchievementsDialog::onDataLoaded(const GameAchievementsData& data) {
     m_refreshBtn->setEnabled(true);
-    m_data = data;
-
     if (!data.success) {
         m_subsetsBtn->setEnabled(m_gameId > 0);
-        m_listWidget->clear();
-        m_setCombo->clear();
-        m_progressBar->setValue(0);
-        m_summaryLabel->setText(tr("Could not load achievements."));
+        if (!m_data.success) {
+            m_summaryLabel->setText(tr("Could not load achievements."));
+        }
         m_statusBanner->setStyleSheet(QStringLiteral("color: #e06c75;"));
         m_statusBanner->setText(data.errorMessage);
         m_statusBanner->show();
         return;
     }
 
+    if (m_data.imageIconUrl != data.imageIconUrl) {
+        m_gameIconLabel->clear();
+    }
+    m_data = data;
     if (data.gameId > 0) {
         m_gameId = data.gameId;
     }
@@ -298,7 +317,6 @@ void AchievementsDialog::onDataLoaded(const GameAchievementsData& data) {
         if (!cached.isNull()) {
             m_gameIconLabel->setPixmap(cached.scaled(52, 52, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         } else {
-            m_badgeTargets[data.imageIconUrl].append(m_gameIconLabel);
             m_client->requestBadge(data.imageIconUrl);
         }
     }
@@ -418,9 +436,6 @@ void AchievementsDialog::updateToggleLabels() {
 void AchievementsDialog::rebuildList() {
     m_listWidget->clear();
     m_badgeTargets.clear();
-    if (!m_data.imageIconUrl.isEmpty()) {
-        m_badgeTargets[m_data.imageIconUrl].append(m_gameIconLabel);
-    }
 
     if (!m_data.success) {
         return;
@@ -607,13 +622,15 @@ QWidget* AchievementsDialog::createAchievementRowWidget(const AchievementItem& i
 }
 
 void AchievementsDialog::onBadgeReady(const QString& url, const QPixmap& pixmap) {
-    const auto targets = m_badgeTargets.value(url);
+    if (url == m_data.imageIconUrl) {
+        m_gameIconLabel->setPixmap(pixmap.scaled(52, 52, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+    const auto targets = m_badgeTargets.take(url);
     for (const QPointer<QLabel>& lbl : targets) {
         if (lbl == nullptr) {
             continue;
         }
-        const int sz = (lbl == m_gameIconLabel) ? 52 : 44;
-        lbl->setPixmap(pixmap.scaled(sz, sz, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        lbl->setPixmap(pixmap.scaled(44, 44, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     }
 }
 

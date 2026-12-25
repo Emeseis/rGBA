@@ -7,6 +7,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDragEnterEvent>
@@ -464,10 +465,35 @@ void MainWindow::openRomPath(const QString& romPath) {
         return;
     }
 
-    const bool hasRetroArch = !m_settings.retroArchBinary.isEmpty()
-                              && QFileInfo(m_settings.retroArchBinary).isFile();
-    const bool hasCore = !m_settings.mgbaCorePath.isEmpty()
-                         && QFileInfo(m_settings.mgbaCorePath).isFile();
+    bool hasRetroArch = !m_settings.retroArchBinary.isEmpty()
+                        && QFileInfo(m_settings.retroArchBinary).isFile();
+    bool hasCore = !m_settings.mgbaCorePath.isEmpty()
+                   && QFileInfo(m_settings.mgbaCorePath).isFile();
+
+    // Auto-redetect if the user just installed RetroArch or the mGBA core in a default location
+    if (!hasRetroArch || !hasCore) {
+        bool updatedPaths = false;
+        if (!hasRetroArch) {
+            const QString detectedRa = AppPaths::findRetroArchBinary();
+            if (!detectedRa.isEmpty()) {
+                m_settings.retroArchBinary = detectedRa;
+                hasRetroArch = true;
+                updatedPaths = true;
+            }
+        }
+        if (!hasCore) {
+            const QString detectedCore = AppPaths::findMgbaCore();
+            if (!detectedCore.isEmpty()) {
+                m_settings.mgbaCorePath = detectedCore;
+                hasCore = true;
+                updatedPaths = true;
+            }
+        }
+        if (updatedPaths) {
+            m_settings.save();
+        }
+    }
+
     if (!hasRetroArch || !hasCore) {
         QStringList missing;
         if (!hasRetroArch) {
@@ -476,13 +502,28 @@ void MainWindow::openRomPath(const QString& romPath) {
         if (!hasCore) {
             missing.append(tr("• mGBA Libretro core (mgba_libretro)"));
         }
-        const auto reply = QMessageBox::question(
-            this,
-            tr("Engine setup required — rGBA"),
+
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Information);
+        box.setWindowTitle(tr("Engine setup required — rGBA"));
+        box.setText(
             tr("rGBA could not find the following required component(s):\n\n%1\n\n"
-               "Open Paths & BIOS settings to locate them now?")
+               "How to set up:\n"
+               "1. Download and install the official RetroArch from retroarch.com.\n"
+               "2. Open RetroArch, go to Online Updater → Core Downloader, and install "
+               "\"Nintendo - Game Boy Advance (mGBA)\".\n"
+               "3. Restart rGBA after finishing (or select the paths manually in Settings → Paths & BIOS).")
                 .arg(missing.join(QLatin1Char('\n'))));
-        if (reply == QMessageBox::Yes) {
+
+        QPushButton* downloadBtn = box.addButton(tr("Download RetroArch..."), QMessageBox::ActionRole);
+        QPushButton* settingsBtn = box.addButton(tr("Open Settings..."), QMessageBox::AcceptRole);
+        box.addButton(tr("Close"), QMessageBox::RejectRole);
+        box.setDefaultButton(downloadBtn);
+        box.exec();
+
+        if (box.clickedButton() == downloadBtn) {
+            QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.retroarch.com/?page=platforms")));
+        } else if (box.clickedButton() == settingsBtn) {
             openSettingsDialog(SettingsDialog::TabPathsAndBios);
         }
         return;

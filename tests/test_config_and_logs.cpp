@@ -196,6 +196,7 @@ private slots:
         QVERIFY(rendered.contains(QStringLiteral("video_driver = \"glcore\"")));
 #elif defined(Q_OS_WIN)
         QVERIFY(rendered.contains(QStringLiteral("video_driver = \"vulkan\"")));
+        QVERIFY(rendered.contains(QStringLiteral("input_driver = \"raw\"")));
 #endif
         QVERIFY(rendered.contains(QStringLiteral("fastforward_ratio = \"0.000000\"")));
         QVERIFY(rendered.contains(QStringLiteral("fastforward_frameskip = \"true\"")));

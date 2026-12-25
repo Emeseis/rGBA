@@ -256,6 +256,14 @@ bool Win32WindowHost::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_topLevelWidget && event != nullptr && isAttached()) {
         if (event->type() == QEvent::WindowActivate) {
             QTimer::singleShot(30, this, &Win32WindowHost::focusEmbedded);
+        } else if (event->type() == QEvent::WindowDeactivate) {
+            // Windows never sends WM_ACTIVATE to WS_CHILD windows; forward deactivation
+            // so RetroArch ignores keys while dialogs/other apps are active.
+            const auto childHwnd = static_cast<HWND>(m_embeddedHwnd);
+            if (childHwnd != nullptr && IsWindow(childHwnd) != FALSE) {
+                PostMessageW(childHwnd, WM_ACTIVATE, MAKEWPARAM(WA_INACTIVE, FALSE), 0);
+                PostMessageW(childHwnd, WM_KILLFOCUS, 0, 0);
+            }
         }
     }
     return WindowHost::eventFilter(watched, event);
@@ -288,6 +296,7 @@ void Win32WindowHost::attachToProcess(qint64 pid, QWidget* hostParent) {
 
     m_targetPid = pid;
     m_hostParent = hostParent;
+    AllowSetForegroundWindow(static_cast<DWORD>(pid));
     m_elapsed.restart();
     m_pollTimer.start();
 }
@@ -354,6 +363,9 @@ void Win32WindowHost::focusEmbeddedNow() {
     if (m_container != nullptr && !m_container->hasFocus()) {
         m_container->setFocus(Qt::OtherFocusReason);
     }
+
+    // Forward WM_ACTIVATE(WA_ACTIVE) explicitly because Win32 never sends WM_ACTIVATE to WS_CHILD windows.
+    PostMessageW(childHwnd, WM_ACTIVATE, MAKEWPARAM(WA_ACTIVE, FALSE), 0);
 
     const DWORD myTid = GetCurrentThreadId();
     const DWORD childTid = GetWindowThreadProcessId(childHwnd, nullptr);

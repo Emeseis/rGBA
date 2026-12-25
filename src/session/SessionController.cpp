@@ -493,7 +493,11 @@ bool SessionController::toggleFpsCounter() {
     if (m_state != SessionState::Running && m_state != SessionState::Paused) {
         return false;
     }
-    return m_udpClient.fpsToggle();
+    if (!m_udpClient.fpsToggle()) {
+        return false;
+    }
+    m_activeConfig.showFpsCounter = !m_activeConfig.showFpsCounter;
+    return true;
 }
 
 bool SessionController::updateLiveTargetFps(int fps) {

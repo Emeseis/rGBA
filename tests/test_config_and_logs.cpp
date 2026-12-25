@@ -8,6 +8,10 @@
 #include "retroarch/UdpCommandClient.hpp"
 #include "ui/SettingsDialog.hpp"
 
+#include <QCheckBox>
+#include <QPushButton>
+#include <QSlider>
+#include <QStackedWidget>
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
@@ -26,6 +30,39 @@ class TestConfigAndLogs final : public QObject {
     Q_OBJECT
 
 private slots:
+    void testAudioPreferencesAndPreview() {
+        AppSettings initial;
+        initial.gameVolume = 37;
+        initial.showFpsCounter = false;
+        SettingsDialog dialog(initial);
+        auto* pages = dialog.findChild<QStackedWidget*>();
+        QVERIFY(pages);
+        auto* av = pages->widget(SettingsDialog::TabAudioVideo);
+        auto* ra = pages->widget(SettingsDialog::TabRetroAchievements);
+        auto* volume = av->findChild<QSlider*>("gameVolume");
+        auto* fps = av->findChild<QCheckBox*>("showFpsCounter");
+        auto* mute = av->findChild<QCheckBox*>("muteOnStart");
+        auto* sound = ra->findChild<QCheckBox*>("achievementSound");
+        auto* preview = ra->findChild<QPushButton*>("testUnlockSound");
+        QVERIFY(volume && fps && mute && sound && preview);
+        QCOMPARE(volume->minimum(), 0);
+        QCOMPARE(volume->maximum(), 100);
+        QCOMPARE(volume->value(), 37);
+        QVERIFY(!sound->isChecked() && !fps->isChecked());
+        QSignalSpy requests(&dialog, &SettingsDialog::testUnlockSoundRequested);
+        preview->click();
+        QCOMPARE(requests.count(), 1);
+        QVERIFY(!sound->isChecked());
+        sound->click();
+        fps->click();
+        volume->setValue(0);
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onSaveClicked"));
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        const auto saved = dialog.resultSettings();
+        QCOMPARE(saved.gameVolume, 0);
+        QVERIFY(saved.achievementSound && saved.showFpsCounter && !saved.muteAudioOnStart);
+    }
+
     void testBundledAchievementSound() {
         QFile sound(QStringLiteral(":/sounds/achievement.wav"));
         QVERIFY(sound.open(QIODevice::ReadOnly));

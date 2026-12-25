@@ -1,4 +1,5 @@
 #include "ui/SettingsDialog.hpp"
+#include "ui/GameVolumeControl.hpp"
 #include "config/AppPaths.hpp"
 #include "retroarch/VideoDrivers.hpp"
 
@@ -215,6 +216,18 @@ QWidget* SettingsDialog::createRetroAchievementsPage() {
     m_hardcoreCheck->setChecked(m_settings.hardcoreMode);
     modeLayout->addWidget(m_enableCheevosCheck);
     modeLayout->addWidget(m_hardcoreCheck);
+    auto* soundRow = new QHBoxLayout;
+    m_achievementSoundCheck = new QCheckBox(tr("Play sound when an achievement is unlocked"), modeGroup);
+    m_achievementSoundCheck->setObjectName(QStringLiteral("achievementSound"));
+    m_achievementSoundCheck->setChecked(m_settings.achievementSound);
+    auto* preview = new QPushButton(tr("Test unlock sound"), modeGroup);
+    preview->setObjectName(QStringLiteral("testUnlockSound"));
+    preview->setAutoDefault(false);
+    connect(preview, &QPushButton::clicked, this, &SettingsDialog::testUnlockSoundRequested);
+    soundRow->addWidget(m_achievementSoundCheck);
+    soundRow->addStretch();
+    soundRow->addWidget(preview);
+    modeLayout->addLayout(soundRow);
     layout->addWidget(modeGroup);
 
     auto* accountGroup = new QGroupBox(tr("RetroAchievements account"), page);
@@ -395,11 +408,6 @@ QWidget* SettingsDialog::createSpeedPage() {
 
     ffForm->addRow(QString(), m_ffUnlimitedCheck);
     ffForm->addRow(tr("Fast-forward FPS limit:"), m_ffLimitFpsSpin);
-
-    m_showFpsCounterCheck = new QCheckBox(
-        tr("Show emulation FPS counter inside the game"), ffGroup);
-    m_showFpsCounterCheck->setChecked(m_settings.showFpsCounter);
-    ffForm->addRow(QString(), m_showFpsCounterCheck);
 
     layout->addWidget(ffGroup);
 
@@ -629,7 +637,17 @@ QWidget* SettingsDialog::createAudioVideoPage() {
     }
     form->addRow(tr("Initial window scale:"), m_defaultScaleCombo);
 
+    m_showFpsCounterCheck = new QCheckBox(tr("Show emulation FPS counter inside the game"), avGroup);
+    m_showFpsCounterCheck->setObjectName(QStringLiteral("showFpsCounter"));
+    m_showFpsCounterCheck->setChecked(m_settings.showFpsCounter);
+    form->addRow(m_showFpsCounterCheck);
+
+    auto* volumeRow = new QHBoxLayout;
+    m_gameVolume = addGameVolumeControl(volumeRow, m_settings.gameVolume, tr("Game volume"));
+    form->addRow(volumeRow);
+
     m_muteOnStartCheck = new QCheckBox(tr("Start games muted"), avGroup);
+    m_muteOnStartCheck->setObjectName(QStringLiteral("muteOnStart"));
     m_muteOnStartCheck->setChecked(m_settings.muteAudioOnStart);
     form->addRow(QString(), m_muteOnStartCheck);
 
@@ -780,6 +798,8 @@ void SettingsDialog::applyUiToSettings() {
     m_settings.language = m_languageCombo->currentData().toString();
     m_settings.videoDriver = m_videoDriverCombo->currentData().toString();
     m_settings.defaultScale = m_defaultScaleCombo->currentData().toInt();
+    m_settings.achievementSound = m_achievementSoundCheck->isChecked();
+    m_settings.gameVolume = m_gameVolume->value();
     m_settings.muteAudioOnStart = m_muteOnStartCheck->isChecked();
 }
 

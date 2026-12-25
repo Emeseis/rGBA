@@ -3,6 +3,9 @@
 #include "session/SessionController.hpp"
 
 #include "ui/MainWindow.hpp"
+#include "ui/SettingsDialog.hpp"
+#include <QCheckBox>
+#include <QTimer>
 
 #include <QAction>
 #include <QDir>
@@ -90,7 +93,98 @@ private slots:
         QCOMPARE(commands.size(), 6);
     }
 
+    void testFpsCounterTracksLiveSession() {
+        QUdpSocket server;
+        QVERIFY(server.bind(QHostAddress::LocalHost, 0));
+        QTemporaryDir dir;
+        QWidget parent;
+        FakeWindowHost host;
+        SessionController session(&host, std::make_unique<FakeSessionProcess>());
+        auto cfg = makeSyntheticConfig(dir);
+        cfg.udpPort = server.localPort();
+        QVERIFY(session.startSession(cfg, &parent));
+        host.simulateEmbedSuccess();
+        const bool initialFps = session.activeConfig().showFpsCounter;
+        QVERIFY(session.toggleFpsCounter());
+        QCOMPARE(session.activeConfig().showFpsCounter, !initialFps);
+    }
+
 #ifdef Q_OS_LINUX
+    void testQuickMenuAndSettingsStayInSync() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto home = qgetenv("XDG_CONFIG_HOME");
+        const auto restore = qScopeGuard([home] {
+            if (home.isNull()) qunsetenv("XDG_CONFIG_HOME");
+            else qputenv("XDG_CONFIG_HOME", home);
+        });
+        qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        QVERIFY(AppPaths::appConfigDir().startsWith(dir.path() + "/"));
+        AppSettings initial;
+        initial.gameVolume = 85;
+        initial.showFpsCounter = false;
+        QVERIFY(initial.save());
+        FakeWindowHost host;
+        MainWindow window(&host);
+        auto* volume = window.findChild<QSlider*>("gameVolume");
+        auto* sound = window.findChild<QAction*>("achievementSound");
+        auto* fps = window.findChild<QAction*>("showFpsCounter");
+        auto* mute = window.findChild<QAction*>("muteGame");
+        QVERIFY(volume && sound && fps && mute);
+        sound->trigger();
+        fps->trigger();
+        mute->trigger();
+        volume->setValue(32);
+        for (auto* menu : window.findChildren<QMenu*>()) {
+            if (menu->actions().contains(mute)) emit menu->aboutToHide();
+        }
+        for (bool save : {false, true}) {
+            bool visited = false;
+            QTimer::singleShot(0, &window, [&] {
+                auto* dialog = window.findChild<SettingsDialog*>();
+                QVERIFY(dialog);
+                const auto close = qScopeGuard([dialog] {
+                    if (dialog->isVisible()) dialog->reject();
+                });
+                auto* slider = dialog->findChild<QSlider*>("gameVolume");
+                auto* enabled = dialog->findChild<QCheckBox*>("achievementSound");
+                auto* counter = dialog->findChild<QCheckBox*>("showFpsCounter");
+                auto* startup = dialog->findChild<QCheckBox*>("muteOnStart");
+                QVERIFY(slider && enabled && counter && startup);
+                QCOMPARE(slider->value(), 32);
+                QVERIFY(enabled->isChecked() && counter->isChecked());
+                QVERIFY(!startup->isChecked());
+                slider->setValue(60);
+                enabled->click();
+                counter->click();
+                startup->click();
+                if (save) QVERIFY(QMetaObject::invokeMethod(dialog, "onSaveClicked"));
+                visited = true;
+            });
+            QVERIFY(QMetaObject::invokeMethod(&window, "openSettingsDialog", Q_ARG(int, 0)));
+            QVERIFY(visited);
+            const auto saved = AppSettings::load();
+            QCOMPARE(saved.gameVolume, save ? 60 : 32);
+            QCOMPARE(volume->value(), saved.gameVolume);
+            QCOMPARE(saved.achievementSound, !save);
+            QCOMPARE(sound->isChecked(), saved.achievementSound);
+            QCOMPARE(saved.showFpsCounter, !save);
+            QCOMPARE(fps->isChecked(), saved.showFpsCounter);
+            QCOMPARE(saved.muteAudioOnStart, save);
+            QVERIFY(mute->isChecked());
+        }
+        volume->setValue(32);
+        for (auto* menu : window.findChildren<QMenu*>()) {
+            if (menu->actions().contains(mute)) emit menu->aboutToHide();
+        }
+        QCOMPARE(AppSettings::load().gameVolume, 32);
+        mute->trigger();
+        QVERIFY(!mute->isChecked());
+        QVERIFY(QMetaObject::invokeMethod(&window, "onSessionStateChanged",
+                                          Q_ARG(rgba::SessionState, SessionState::Idle)));
+        QVERIFY(mute->isChecked());
+    }
+
     void testMutedGamePlaysUnlockOutsideRetroArch() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

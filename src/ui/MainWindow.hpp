@@ -122,6 +122,8 @@ private:
     QAction* m_actionPause = nullptr;
     QAction* m_actionReset = nullptr;
     QAction* m_actionFastForward = nullptr;
+    QAction* m_actionAchievementSound = nullptr;
+    bool m_volumeDirty = false;
     QAction* m_actionMute = nullptr;
     QSlider* m_gameVolume = nullptr;
     QAction* m_actionShowFps = nullptr;

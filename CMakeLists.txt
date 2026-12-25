@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(rGBA
-    VERSION 0.2.1
+    VERSION 0.2.2
     DESCRIPTION "mGBA-inspired Qt 6 desktop frontend for Game Boy Advance with RetroArch and RetroAchievements Hardcore"
     LANGUAGES CXX
 )
@@ -55,6 +55,7 @@ add_library(rgba_core STATIC
     src/ui/AchievementsDialog.cpp
     src/ui/MainWindow.hpp
     src/ui/MainWindow.cpp
+    src/ui/GameVolumeControl.hpp
     src/ui/SettingsDialog.hpp
     src/ui/SettingsDialog.cpp
     resources/resources.qrc

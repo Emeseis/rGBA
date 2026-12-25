@@ -15,6 +15,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QRadioButton;
+class QSlider;
 class QSpinBox;
 class QStackedWidget;
 
@@ -69,6 +70,9 @@ public:
     void setActiveVideo(const QString& driver, int targetFps);
     AppSettings resultSettings() const { return m_settings; }
 
+signals:
+    void testUnlockSoundRequested();
+
 private slots:
     void onTestLoginClicked();
     void onLogoutClicked();
@@ -102,6 +106,7 @@ private:
     // RetroAchievements tab
     QCheckBox* m_enableCheevosCheck = nullptr;
     QCheckBox* m_hardcoreCheck = nullptr;
+    QCheckBox* m_achievementSoundCheck = nullptr;
     QLineEdit* m_usernameEdit = nullptr;
     QLineEdit* m_passwordEdit = nullptr;
     QPushButton* m_testLoginBtn = nullptr;
@@ -121,7 +126,6 @@ private:
     QLabel* m_targetBasePercentLabel = nullptr;
     QCheckBox* m_ffUnlimitedCheck = nullptr;
     QSpinBox* m_ffLimitFpsSpin = nullptr;
-    QCheckBox* m_showFpsCounterCheck = nullptr;
     QLabel* m_speedNoteLabel = nullptr;
 
     // Paths & BIOS tab
@@ -146,6 +150,8 @@ private:
     QLabel* m_driverNote = nullptr;
     QString m_activeVideo;
     QComboBox* m_defaultScaleCombo = nullptr;
+    QCheckBox* m_showFpsCounterCheck = nullptr;
+    QSlider* m_gameVolume = nullptr;
     QCheckBox* m_muteOnStartCheck = nullptr;
 };
 

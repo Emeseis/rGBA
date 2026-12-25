@@ -1,6 +1,7 @@
 #include "ui/MainWindow.hpp"
 #include "i18n/JsonTranslator.hpp"
 #include "ui/AchievementsDialog.hpp"
+#include "ui/GameVolumeControl.hpp"
 #include "ui/SettingsDialog.hpp"
 
 #include <QAction>
@@ -311,33 +312,21 @@ void MainWindow::setupMenus() {
     auto* volumeRow = new QWidget(avMenu);
     auto* volumeLayout = new QHBoxLayout(volumeRow);
     volumeLayout->setContentsMargins(12, 4, 12, 6);
-    m_gameVolume = new QSlider(Qt::Horizontal, volumeRow);
-    m_gameVolume->setObjectName(QStringLiteral("gameVolume"));
-    m_gameVolume->setRange(0, 100);
-    m_gameVolume->setMinimumWidth(125);
-    m_gameVolume->setValue(m_settings.gameVolume);
-    auto* volumeTitle = new QLabel(tr("Game volume"), volumeRow);
-    volumeTitle->setBuddy(m_gameVolume);
-    m_gameVolume->setAccessibleName(volumeTitle->text());
-    auto* percentage = new QLabel(tr("%1%").arg(m_gameVolume->value()), volumeRow);
-    percentage->setMinimumWidth(percentage->fontMetrics().horizontalAdvance(QStringLiteral("100%")));
-    percentage->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    volumeLayout->addWidget(volumeTitle);
-    volumeLayout->addWidget(m_gameVolume, 1);
-    volumeLayout->addWidget(percentage);
+    m_gameVolume = addGameVolumeControl(volumeLayout, m_settings.gameVolume, tr("Game volume"));
     volumeAction->setDefaultWidget(volumeRow);
     avMenu->addAction(volumeAction);
-    connect(m_gameVolume, &QSlider::valueChanged, this, [this, percentage](int value) {
+    connect(m_gameVolume, &QSlider::valueChanged, this, [this](int value) {
+        if (value == m_settings.gameVolume) return;
         m_settings.gameVolume = value;
-        percentage->setText(tr("%1%").arg(value));
+        m_volumeDirty = true;
         applyGameAudio();
     });
     // Persist only once after dragging, including keyboard and wheel adjustments.
-    connect(avMenu, &QMenu::aboutToHide, this, [this, last = m_settings.gameVolume]() mutable {
-        if (last != m_settings.gameVolume) {
+    connect(avMenu, &QMenu::aboutToHide, this, [this]() {
+        if (m_volumeDirty) {
             QString error;
             if (m_settings.save({}, &error)) {
-                last = m_settings.gameVolume;
+                m_volumeDirty = false;
             } else {
                 statusBar()->showMessage(error, 10000);
             }
@@ -347,11 +336,18 @@ void MainWindow::setupMenus() {
     m_actionShowFps = avMenu->addAction(
         tr("Show In-Game &FPS Counter"), this, [this](bool checked) {
             m_settings.showFpsCounter = checked;
-            m_settings.save();
+            QString error;
+            if (!m_settings.save({}, &error)) {
+                m_settings.showFpsCounter = !checked;
+                m_actionShowFps->setChecked(!checked);
+                statusBar()->showMessage(error, 10000);
+                return;
+            }
             if (m_session->state() == SessionState::Running || m_session->state() == SessionState::Paused) {
                 m_session->toggleFpsCounter();
             }
         });
+    m_actionShowFps->setObjectName(QStringLiteral("showFpsCounter"));
     m_actionShowFps->setCheckable(true);
     m_actionShowFps->setChecked(m_settings.showFpsCounter);
 
@@ -369,8 +365,16 @@ void MainWindow::setupMenus() {
         act->setChecked(drv == m_settings.videoDriver);
         m_videoDriverGroup->addAction(act);
         connect(act, &QAction::triggered, this, [this, drv]() {
+            const auto previous = m_settings.videoDriver;
             m_settings.videoDriver = drv;
-            m_settings.save();
+            QString error;
+            if (!m_settings.save({}, &error)) {
+                m_settings.videoDriver = previous;
+                for (auto* action : m_videoDriverGroup->actions()) {
+                    if (action->data().toString() == previous) action->setChecked(true);
+                }
+                statusBar()->showMessage(error, 10000);
+            }
         });
     }
 
@@ -398,20 +402,19 @@ void MainWindow::setupMenus() {
         tr("&Configure RetroAchievements Account..."), this,
         [this]() { openSettingsDialog(SettingsDialog::TabRetroAchievements); });
     achMenu->addSeparator();
-    auto* sound = achMenu->addAction(tr("Play sound when an achievement is unlocked"));
-    sound->setObjectName(QStringLiteral("achievementSound"));
-    sound->setCheckable(true);
-    sound->setChecked(m_settings.achievementSound);
-    connect(sound, &QAction::triggered, this, [this, sound](bool enabled) {
+    m_actionAchievementSound = achMenu->addAction(tr("Play sound when an achievement is unlocked"));
+    m_actionAchievementSound->setObjectName(QStringLiteral("achievementSound"));
+    m_actionAchievementSound->setCheckable(true);
+    m_actionAchievementSound->setChecked(m_settings.achievementSound);
+    connect(m_actionAchievementSound, &QAction::triggered, this, [this](bool enabled) {
         m_settings.achievementSound = enabled;
         QString error;
         if (!m_settings.save({}, &error)) {
             m_settings.achievementSound = !enabled;
-            sound->setChecked(!enabled);
+            m_actionAchievementSound->setChecked(!enabled);
             statusBar()->showMessage(error, 10000);
         }
     });
-    achMenu->addAction(tr("Test unlock sound"), this, &MainWindow::playAchievementSound);
     achMenu->addSeparator();
 
     m_actionRetroArchMenu = achMenu->addAction(
@@ -605,8 +608,10 @@ void MainWindow::openRomPath(const QString& romPath) {
     m_settings.save();
     rebuildRecentUi();
 
-    const RetroArchSessionConfig cfg = buildSessionConfig(romPath);
+    auto cfg = buildSessionConfig(romPath);
     if (active) {
+        // Switching ROMs starts a new game, independent of the previous game's mute toggle.
+        cfg.muteAudio = m_settings.muteAudioOnStart;
         m_session->restartSession(cfg, m_gameHost);
     } else {
         m_session->startSession(cfg, m_gameHost);
@@ -802,6 +807,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
     const AppSettings previous = m_settings;
 
     SettingsDialog dialog(m_settings, initialTab, this);
+    connect(&dialog, &SettingsDialog::testUnlockSoundRequested, this, &MainWindow::playAchievementSound);
     const auto updateActiveDriver = [this, &dialog](SessionState state) {
         const bool active = state == SessionState::Running || state == SessionState::Paused;
         dialog.setActiveVideo(active ? m_session->activeConfig().videoDriver : QString(),
@@ -823,6 +829,12 @@ void MainWindow::openSettingsDialog(int initialTab) {
     }
 
     m_settings = updated;
+    m_volumeDirty = false;
+    m_gameVolume->setValue(updated.gameVolume);
+    m_actionAchievementSound->setChecked(updated.achievementSound);
+    if (previous.gameVolume != updated.gameVolume) {
+        applyGameAudio();
+    }
     if (previous.cheevosUsername != updated.cheevosUsername || previous.cheevosToken != updated.cheevosToken) {
         delete m_achievementsDialog.data();
     }
@@ -848,7 +860,7 @@ void MainWindow::openSettingsDialog(int initialTab) {
 
     const bool gameActive = (m_session->state() == SessionState::Running
                              || m_session->state() == SessionState::Paused);
-    if (!gameActive) {
+    if (!gameActive && previous.muteAudioOnStart != updated.muteAudioOnStart) {
         m_actionMute->setChecked(m_settings.muteAudioOnStart);
     }
     m_actionShowFps->setChecked(m_settings.showFpsCounter);
@@ -1000,6 +1012,16 @@ void MainWindow::updateSessionStatus() {
 }
 
 void MainWindow::onSessionStateChanged(SessionState state) {
+    if (state == SessionState::Starting) {
+        m_actionMute->setChecked(m_session->activeConfig().muteAudio);
+    } else if (state == SessionState::Running) {
+        // Preferences can change while RetroArch is starting.
+        const auto& config = m_session->activeConfig();
+        if (config.gameVolume != m_settings.gameVolume) applyGameAudio();
+        if (config.showFpsCounter != m_settings.showFpsCounter) m_session->toggleFpsCounter();
+    } else if (state == SessionState::Idle || state == SessionState::Error) {
+        m_actionMute->setChecked(m_settings.muteAudioOnStart);
+    }
     updateSessionStatus();
     updateActionStates();
     updateWindowTitle();

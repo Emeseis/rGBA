@@ -150,12 +150,6 @@ QString ConfigBuilder::renderSessionConfig(const RetroArchSessionConfig& cfg) {
     out += cfgLine(QStringLiteral("input_player1_r3"), QStringLiteral("nul"));
 
     // Physical gamepad support (udev/xinput autoconfig)
-#if defined(Q_OS_WIN)
-    // DirectInput (dinput) uses DISCL_FOREGROUND tied to a top-level HWND and permanently loses
-    // keyboard acquisition once RetroArch is embedded as a WS_CHILD window (especially on Ctrl+Shift+R).
-    // Windows Raw Input ("raw") remains reliable inside an embedded WS_CHILD HWND.
-    out += cfgLine(QStringLiteral("input_driver"), QStringLiteral("raw"));
-#endif
     out += cfgBool(QStringLiteral("input_autodetect_enable"), cfg.input.gamepadEnabled);
     out += cfgLine(QStringLiteral("input_player1_joypad_index"),
                    QString::number(cfg.input.gamepadEnabled ? cfg.input.gamepadIndex : -1));
